@@ -44,7 +44,7 @@ function UserCard({ id }: { id: string }) {
     <motion.div
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="relative overflow-hidden rounded-[1.4rem] bg-primary/[0.12] p-5 ring-1 ring-primary/35"
+      className="relative overflow-hidden rounded-2xl bg-primary/[0.12] p-5 ring-1 ring-primary/35"
     >
       <div className="flex items-center gap-3">
         <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground">
@@ -52,7 +52,7 @@ function UserCard({ id }: { id: string }) {
         </span>
         <div>
           <p className="font-semibold">You stepped into the Panchayat</p>
-          <p className="font-mono text-[10px] tracking-[0.12em] uppercase text-primary/80">
+          <p className="font-mono text-[11px] tracking-[0.03em] uppercase text-primary/80">
             {ij.urgency === "redirect" ? "Redirect — round interrupted" : "Constraint — applied next round"}
             {ij.target_agent ? ` · to ${humanize(ij.target_agent)}` : ""}
           </p>
@@ -67,10 +67,10 @@ function ModeratorQuestion({ id }: { id: string }) {
   const q = useCouncil((s) => s.questions[id]);
   if (!q) return null;
   return (
-    <div className="flex gap-3 rounded-[1.4rem] bg-violet/[0.1] p-5 ring-1 ring-violet/30">
+    <div className="flex gap-3 rounded-2xl bg-violet/[0.1] p-5 ring-1 ring-violet/30">
       <HelpCircle className="mt-0.5 size-5 shrink-0 text-violet" />
       <div>
-        <p className="font-mono text-[10px] tracking-[0.14em] uppercase text-violet">The Moderator opens a new angle</p>
+        <p className="font-mono text-[11px] tracking-[0.03em] uppercase text-violet">The Moderator opens a new angle</p>
         <p className="mt-1.5 text-[16px] leading-relaxed">{q.question}</p>
       </div>
     </div>
@@ -84,7 +84,7 @@ function Branch({ node, depth, seats }: { node: Node; depth: number; seats: Retu
     <div>
       <TurnCard turn={node.turn} seat={seats[node.turn.agent_id]} depth={depth} />
       {node.children.length > 0 && (
-        <div className="relative mt-3 ml-4 space-y-3 border-l border-white/10 pl-4 md:ml-6 md:pl-6">
+        <div className="relative mt-3 ml-4 space-y-3 border-l border-foreground/10 pl-4 md:ml-6 md:pl-6">
           {node.children.map((c) => (
             <Branch key={c.kind === "turn" ? c.turn.turn_id : c.id} node={c} depth={depth + 1} seats={seats} />
           ))}
@@ -117,14 +117,14 @@ function ThreadSkeleton() {
     <div className="space-y-4">
       <p className="eyebrow animate-pulse-soft">{label}</p>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="matte rounded-[1.4rem] p-6" style={{ opacity: 1 - i * 0.25 }}>
+        <div key={i} className="matte rounded-2xl p-6" style={{ opacity: 1 - i * 0.25 }}>
           <div className="flex items-center gap-3">
-            <div className="size-9 animate-pulse rounded-full bg-white/10" />
-            <div className="h-3 w-40 animate-pulse rounded-full bg-white/10" />
+            <div className="size-9 animate-pulse rounded-full bg-foreground/10" />
+            <div className="h-3 w-40 animate-pulse rounded-full bg-foreground/10" />
           </div>
-          <div className="mt-5 h-4 w-3/4 animate-pulse rounded-full bg-white/10" />
-          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-white/[0.06]" />
-          <div className="mt-2 h-3 w-5/6 animate-pulse rounded-full bg-white/[0.06]" />
+          <div className="mt-5 h-4 w-3/4 animate-pulse rounded-full bg-foreground/10" />
+          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-foreground/[0.06]" />
+          <div className="mt-2 h-3 w-5/6 animate-pulse rounded-full bg-foreground/[0.06]" />
         </div>
       ))}
     </div>

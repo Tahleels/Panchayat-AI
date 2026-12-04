@@ -52,7 +52,9 @@ class Backends:
 
 
 def failure_kind(exc: BaseException) -> str:
-    text = f"{type(exc).__name__} {exc}"
+    from panchayat.agents.models import _chain  # ADK wraps node failures; classify the root cause
+
+    text = " ".join(f"{type(e).__name__} {e}" for e in _chain(exc))
     if "RESOURCE_EXHAUSTED" in text or "429" in text or "ResourceExhausted" in text:
         return "quota"
     if "PERMISSION_DENIED" in text or "API_KEY" in text or "403" in text or "401" in text:

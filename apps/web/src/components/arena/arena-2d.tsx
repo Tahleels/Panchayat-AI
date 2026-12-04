@@ -46,7 +46,7 @@ export function Arena2D({ seats, agentStates, edges, consensus, focusedId, onSel
               opacity={st === "timeout" || st === "superseded" ? 0.25 : active ? 1 : 0.75}>
               {active && <animate attributeName="opacity" values="0.5;1;0.5" dur="1.2s" repeatCount="indefinite" />}
             </circle>
-            <text x={x} y={y + 4} textAnchor="middle" className="fill-[#1b1220] font-mono text-[10px] font-semibold">
+            <text x={x} y={y + 4} textAnchor="middle" className="fill-[#1b1220] font-mono text-[11px] font-semibold">
               {initials(s.display_name)}
             </text>
           </g>

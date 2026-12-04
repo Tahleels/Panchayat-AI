@@ -9,9 +9,9 @@ Two layers:
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ClaimKind = Literal["factual", "causal", "predictive", "normative"]
 RelationKind = Literal["supports", "rebuts", "qualifies", "questions"]
@@ -38,14 +38,31 @@ class ClaimDraft(BaseModel):
     )
 
 
+class DimensionStance(BaseModel):
+    dimension: str = Field(description="One impact dimension id from the briefing.")
+    value: float = Field(ge=-1, le=1, description="-1 strongly against, 0 neutral, 1 strongly for.")
+
+
 class ArgumentDraft(BaseModel):
     headline: str = Field(description="The position in at most 140 characters.")
     body: str = Field(description="The argument in 2-5 short paragraphs of markdown.")
     claims: list[ClaimDraft] = Field(min_length=1, max_length=6)
     counter_targets: list[CounterTargetDraft] = Field(default_factory=list, max_length=4)
-    stance: dict[str, float] = Field(
-        description="Stance per impact dimension of the question, each in [-1, 1] (-1 strongly against)."
+    # A list, not a dict: free-form object keys become JSON-Schema additionalProperties, which the Gemini
+    # Developer API (and several OpenRouter models) reject in response schemas.
+    stance: list[DimensionStance] = Field(
+        description="Stance per impact dimension of the question, one entry for every dimension in the briefing."
     )
+
+    @field_validator("stance", mode="before")
+    @classmethod
+    def _accept_mapping(cls, v: Any) -> Any:
+        if isinstance(v, dict):
+            return [{"dimension": k, "value": val} for k, val in v.items()]
+        return v
+
+    def stance_map(self) -> dict[str, float]:
+        return {s.dimension: s.value for s in self.stance}
 
 
 class VerdictDraft(BaseModel):

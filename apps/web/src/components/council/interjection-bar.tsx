@@ -31,14 +31,14 @@ export function InterjectionBar({ sid, disabled }: { sid: string; disabled: bool
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-5 md:px-8">
       <div className="pointer-events-auto mx-auto max-w-3xl">
-        {note && <p className="mb-2 text-center font-mono text-[11px] tracking-[0.12em] uppercase text-primary">{note}</p>}
+        {note && <p className="mb-2 text-center font-mono text-[11px] tracking-[0.03em] uppercase text-primary">{note}</p>}
         <form
           onSubmit={(e) => { e.preventDefault(); submit(); }}
           className={cn("matte-strong flex items-center gap-2 rounded-full p-2 pl-3 transition-opacity", disabled && "opacity-60")}
         >
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" disabled className="grid size-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-muted-foreground ring-1 ring-white/10">
+              <button type="button" disabled className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground/[0.06] text-muted-foreground ring-1 ring-foreground/10">
                 <Mic className="size-4" />
               </button>
             </TooltipTrigger>
@@ -59,8 +59,8 @@ export function InterjectionBar({ sid, disabled }: { sid: string; disabled: bool
                 onClick={() => setRedirect((r) => !r)}
                 aria-pressed={redirect}
                 className={cn(
-                  "hidden h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-mono text-[11px] tracking-[0.12em] uppercase ring-1 transition-colors sm:inline-flex",
-                  redirect ? "bg-apricot/20 text-apricot ring-apricot/40" : "bg-white/[0.04] text-muted-foreground ring-white/10 hover:text-foreground",
+                  "hidden h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-mono text-[11px] tracking-[0.03em] uppercase ring-1 transition-colors sm:inline-flex",
+                  redirect ? "bg-apricot/20 text-apricot ring-apricot/40" : "bg-foreground/[0.04] text-muted-foreground ring-foreground/10 hover:text-foreground",
                 )}
               >
                 <Zap className="size-3.5" /> Redirect

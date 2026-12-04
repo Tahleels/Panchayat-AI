@@ -69,7 +69,7 @@ async def fact_check_node(ctx: Context, node_input: Any) -> dict[str, Any]:
                     system=persona_header(persona, bb.frame.language if bb.frame else "en") + "\n" + FACT_CHECK_TASK,
                     briefing=briefing, schema=FactCheckDraft,
                     research_model=resolve_model("fast", rt.settings),
-                    formalize_model=resolve_model("fast", rt.settings),
+                    formalize_model=resolve_model("structured", rt.settings),
                 )
             mapping = CitationRegistry(bb.evidence_pool).register(
                 [Evidence.model_validate(e.model_dump()) for e in turn.evidence]

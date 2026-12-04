@@ -20,11 +20,21 @@ class Settings(BaseSettings):
     model_reasoning: str = "gemini-3.6-flash"  # research + synthesis
     model_fast: str = "gemini-3.6-flash"  # formalize, routing, fact-check verdicts
     model_live: str = "gemini-3.1-flash-live-preview"  # Moderator voice (ADK run_live)
+    # Ungrounded JSON calls (framing, planning, formalizing turns, moderator questions). Empty = MODEL_FAST.
+    # Good free choices: gemma-4-31b-it (Gemini API, separate quota) or litellm:openrouter/<model>:free
+    model_structured: str = ""
     model_embed: str = "gemini-embedding-001"
     embed_dimensions: int = 768
     # Free-tier pacing: client-side requests/minute across all seats, then SDK backoff on 429/5xx.
-    model_rpm: int = 10
-    model_retry_attempts: int = 4
+    model_rpm: int = 10  # per Gemini model: free quotas are counted per model
+    gemma_rpm: int = 25  # Gemma on the Gemini API has a far larger free allowance
+    openrouter_rpm: int = 18  # OpenRouter free models: 20 requests/minute
+    model_retry_attempts: int = 3  # transient 5xx only; 429 is handled by the quota-aware failover
+    # Models tried in order when a tier's model is rate-limited (each has its own free quota bucket).
+    # Any provider: gemini-*, gemma-*, litellm:openrouter/... A search request only goes to gemini-* members.
+    model_fallbacks: list[str] = Field(default_factory=list)
+    # auto: one grounded+structured call per turn on Gemini 3+ (half the calls); on | off to force.
+    merge_grounded_turns: Literal["auto", "on", "off"] = "auto"
 
     # Offline mode: deterministic fake LLM + hash embeddings (tests, UI work without quota).
     fake_llm: bool = False

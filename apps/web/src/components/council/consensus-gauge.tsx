@@ -12,11 +12,11 @@ export function ConsensusGauge({ value, label = "Consensus", size = 132 }: { val
       <svg viewBox="0 0 132 82" className="h-full w-full overflow-visible">
         <defs>
           <linearGradient id="gauge" x1="0" x2="1">
-            <stop offset="0%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#ff5ce1" />
+            <stop offset="0%" stopColor="#7f39ff" />
+            <stop offset="100%" stopColor="#e042ff" />
           </linearGradient>
         </defs>
-        <path d="M14 70 A52 52 0 0 1 118 70" fill="none" stroke="white" strokeOpacity={0.08} strokeWidth={10} strokeLinecap="round" />
+        <path d="M14 70 A52 52 0 0 1 118 70" fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={10} strokeLinecap="round" />
         <motion.path
           d="M14 70 A52 52 0 0 1 118 70"
           fill="none"
@@ -34,7 +34,7 @@ export function ConsensusGauge({ value, label = "Consensus", size = 132 }: { val
         <span className="text-2xl font-semibold tabular-nums tracking-[-0.03em]">
           {value == null ? "—" : `${Math.round(v * 100)}%`}
         </span>
-        <span className="eyebrow !text-[9px]">{label}</span>
+        <span className="eyebrow !text-[11px]">{label}</span>
       </div>
     </div>
   );
@@ -45,10 +45,10 @@ export function ScoreBar({ label, value, hint }: { label: string; value: number;
   return (
     <div className="space-y-1.5" title={hint}>
       <div className="flex items-baseline justify-between">
-        <span className="font-mono text-[11px] tracking-[0.14em] uppercase text-muted-foreground">{label}</span>
+        <span className="font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">{label}</span>
         <span className="text-sm font-medium tabular-nums">{Math.round(value * 100)}%</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]">
         <motion.div
           className="h-full rounded-full bg-gradient-to-r from-violet to-primary"
           initial={{ width: 0 }}

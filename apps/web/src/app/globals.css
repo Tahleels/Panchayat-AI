@@ -5,39 +5,51 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ------------------------------------------------------------------ design tokens
-   Matte aubergine base, electric magenta action color, violet + apricot supporting accents. */
+   Material palette: limestone page, vinyl ink, quartz action color, with led / bakelite / glass
+   accents. Light by default; any subtree with `.dark` (hero, arena, bands) flips to vinyl. */
 :root {
   --radius: 1rem;
 
-  --background: oklch(0.235 0.042 320);
-  --foreground: oklch(0.965 0.008 320);
-  --card: oklch(0.28 0.045 320);
-  --card-foreground: oklch(0.965 0.008 320);
-  --popover: oklch(0.26 0.042 320);
-  --popover-foreground: oklch(0.965 0.008 320);
-  --primary: oklch(0.69 0.285 323);
-  --primary-foreground: oklch(0.2 0.045 320);
-  --secondary: oklch(0.96 0.006 320);
-  --secondary-foreground: oklch(0.17 0.03 318);
-  --muted: oklch(0.3 0.04 320);
-  --muted-foreground: oklch(0.78 0.035 320);
-  --accent: oklch(0.3 0.05 316);
-  --accent-foreground: oklch(0.965 0.008 320);
-  --destructive: oklch(0.68 0.2 22);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.69 0.285 323 / 60%);
+  --quartz: #e042ff;
+  --led: #7f39ff;
+  --bakelite: #fa8100;
+  --brass: #f7f300;
+  --clay: #eb2a2e;
+  --glass: #00b2ff;
+  --phosphor: #7cd941;
+  --limestone: #fcfaf8;
+  --vinyl: #1d1d1d;
 
-  --violet: oklch(0.62 0.21 293);
-  --apricot: oklch(0.79 0.13 62);
-  --teal: oklch(0.78 0.11 190);
-  --rose: oklch(0.68 0.2 15);
+  --background: var(--limestone);
+  --foreground: var(--vinyl);
+  --card: #ffffff;
+  --card-foreground: var(--vinyl);
+  --popover: #ffffff;
+  --popover-foreground: var(--vinyl);
+  --primary: var(--quartz);
+  --primary-foreground: var(--vinyl);
+  --secondary: var(--vinyl);
+  --secondary-foreground: #ffffff;
+  --muted: #f2eee9;
+  --muted-foreground: rgb(29 29 29 / 0.66);
+  --accent: #f2eee9;
+  --accent-foreground: var(--vinyl);
+  --destructive: var(--clay);
+  --border: rgb(29 29 29 / 0.09);
+  --input: rgb(29 29 29 / 0.14);
+  --ring: rgb(224 66 255 / 0.6);
 
-  --chart-1: var(--primary);
-  --chart-2: var(--violet);
-  --chart-3: var(--apricot);
-  --chart-4: var(--teal);
-  --chart-5: var(--rose);
+  /* semantic accents, tuned per theme for text contrast */
+  --violet: #6a27e8;
+  --apricot: #c45f00;
+  --teal: #00809f;
+  --rose: #d0181d;
+
+  --chart-1: var(--quartz);
+  --chart-2: var(--led);
+  --chart-3: var(--bakelite);
+  --chart-4: var(--glass);
+  --chart-5: var(--clay);
 
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
@@ -48,15 +60,40 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
+  color-scheme: light;
+}
+
+.dark {
+  --background: var(--vinyl);
+  --foreground: #ffffff;
+  --card: #262326;
+  --card-foreground: #ffffff;
+  --popover: #262326;
+  --popover-foreground: #ffffff;
+  --secondary: #ffffff;
+  --secondary-foreground: var(--vinyl);
+  --muted: rgb(255 255 255 / 0.06);
+  --muted-foreground: rgb(255 255 255 / 0.72);
+  --accent: rgb(255 255 255 / 0.08);
+  --accent-foreground: #ffffff;
+  --border: rgb(255 255 255 / 0.1);
+  --input: rgb(255 255 255 / 0.14);
+
+  --violet: #a77bff;
+  --apricot: #ffa24a;
+  --teal: #4fd1ff;
+  --rose: #ff6b6e;
+
   color-scheme: dark;
+  color: var(--foreground);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --font-sans: var(--font-work-sans);
+  --font-mono: var(--font-azeret-mono);
+  --font-heading: var(--font-display);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -86,22 +123,31 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-quartz: var(--quartz);
+  --color-led: var(--led);
+  --color-bakelite: var(--bakelite);
+  --color-brass: var(--brass);
+  --color-clay: var(--clay);
+  --color-glass: var(--glass);
+  --color-phosphor: var(--phosphor);
+  --color-limestone: var(--limestone);
+  --color-vinyl: var(--vinyl);
   --color-violet: var(--violet);
   --color-apricot: var(--apricot);
   --color-teal: var(--teal);
   --color-rose: var(--rose);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: calc(var(--radius) * 0.25);
+  --radius-md: calc(var(--radius) * 0.5);
+  --radius-lg: calc(var(--radius) * 0.75);
+  --radius-xl: var(--radius);
+  --radius-2xl: calc(var(--radius) * 1.25);
+  --radius-3xl: calc(var(--radius) * 1.5);
+  --radius-4xl: calc(var(--radius) * 2);
 
   --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
   --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
   --animate-shiny-text: shiny-text 8s infinite;
-  --animate-float: float 9s ease-in-out infinite;
+  --animate-float: float 10s ease-in-out infinite;
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
 
   @keyframes shimmer-slide {
@@ -118,8 +164,8 @@
     30%, 60% { background-position: calc(100% + var(--shiny-width)) 0; }
   }
   @keyframes float {
-    0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); }
-    50% { transform: translateY(-14px) rotate(calc(var(--tilt, 0deg) + 2deg)); }
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50% { transform: translate3d(0, -10px, 0); }
   }
   @keyframes pulse-soft {
     0%, 100% { opacity: 0.45; }
@@ -136,89 +182,134 @@
     background: var(--background);
   }
   body {
-    @apply text-foreground;
-    background:
-      radial-gradient(70rem 45rem at 50% -15%, oklch(0.4 0.07 320 / 90%), transparent 65%),
-      radial-gradient(55rem 40rem at 100% 20%, oklch(0.42 0.16 325 / 45%), transparent 60%),
-      radial-gradient(50rem 36rem at -10% 45%, oklch(0.34 0.1 300 / 50%), transparent 60%),
-      radial-gradient(80rem 50rem at 50% 115%, oklch(0.38 0.15 330 / 45%), transparent 65%),
-      linear-gradient(180deg, oklch(0.27 0.045 320), oklch(0.2 0.038 318));
+    @apply bg-background text-foreground;
+    font-size: 1.125rem;
+    line-height: 1.3;
+    letter-spacing: -0.03em;
   }
-  /* Film grain: the matte, tactile surface. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: -50%;
-    z-index: 60;
-    pointer-events: none;
-    opacity: 0.17;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  h1, h2, h3, h4 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
   ::selection {
-    background: oklch(0.69 0.285 323 / 45%);
+    background: rgb(224 66 255 / 0.35);
   }
 }
 
-@layer components {
-  /* Matte surface: translucent plum with a hairline top highlight (Apple-style material). */
-  .matte {
-    background: linear-gradient(180deg, oklch(0.27 0.04 318 / 72%), oklch(0.22 0.034 318 / 72%));
-    box-shadow:
-      inset 0 1px 0 0 oklch(1 0 0 / 7%),
-      inset 0 0 0 1px oklch(1 0 0 / 6%),
-      0 24px 60px -24px oklch(0.05 0.03 318 / 80%);
-    backdrop-filter: blur(18px) saturate(140%);
-  }
-  .matte-strong {
-    background: linear-gradient(180deg, oklch(0.3 0.045 318 / 88%), oklch(0.245 0.038 318 / 88%));
-    box-shadow:
-      inset 0 1px 0 0 oklch(1 0 0 / 9%),
-      inset 0 0 0 1px oklch(1 0 0 / 7%),
-      0 30px 80px -30px oklch(0.05 0.03 318 / 90%);
-    backdrop-filter: blur(24px) saturate(150%);
-  }
+/* ------------------------------------------------------------------ type + controls */
+@utility display {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  text-wrap: balance;
 }
-
 @utility eyebrow {
-  @apply font-mono text-[11px] font-medium tracking-[0.18em] uppercase text-muted-foreground;
+  @apply font-mono text-[12px] leading-none font-normal tracking-[0.03em] uppercase text-muted-foreground;
 }
+/* Pill button: mono caps on a full radius. 44px tall (Apple's minimum hit target). */
 @utility pill {
-  @apply inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 font-mono text-[13px] font-medium tracking-[0.12em] uppercase transition-all duration-300 ease-out disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97];
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-mono text-[12px] leading-none font-normal tracking-[0.03em] whitespace-nowrap uppercase transition-[background-color,filter,transform] duration-200 ease-out select-none disabled:pointer-events-none disabled:opacity-50 active:scale-[0.97];
 }
 @utility pill-primary {
-  @apply pill bg-primary text-primary-foreground hover:brightness-110;
-  box-shadow: 0 0 0 1px oklch(1 0 0 / 12%) inset, 0 10px 30px -8px oklch(0.69 0.285 323 / 55%);
+  @apply pill bg-quartz text-vinyl hover:brightness-110;
 }
 @utility pill-light {
-  @apply pill bg-secondary text-secondary-foreground hover:bg-white;
+  @apply pill bg-secondary text-secondary-foreground hover:opacity-90;
 }
 @utility pill-ghost {
-  @apply pill bg-white/[0.04] text-foreground hover:bg-white/[0.08];
-  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 10%);
+  @apply pill bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.11];
 }
 
 @layer components {
-  /* Tactile floating tiles, like the textured shapes on the hero. */
-  .tile {
-    position: absolute;
-    z-index: 0;
-    overflow: hidden;
-    border-radius: 0.6rem;
-    animation: var(--animate-float);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 25%), 0 30px 60px -20px oklch(0.05 0.03 318 / 90%);
+  /* Surfaces: white card with a hairline on limestone; translucent glass on vinyl. */
+  .matte {
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(29 29 29 / 0.04);
   }
-  .tile::after {
+  .matte-strong {
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--border), 0 18px 48px -24px rgb(29 29 29 / 0.25);
+  }
+  .dark .matte,
+  .dark.matte {
+    background: rgb(255 255 255 / 0.05);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    backdrop-filter: blur(16px);
+  }
+  .dark .matte-strong,
+  .dark.matte-strong {
+    background: rgb(20 14 20 / 0.55);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 24px 60px -24px rgb(0 0 0 / 0.6);
+    backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  /* Woven fabric: tinted gradient + seamless weave (overlay) + cloth folds (soft-light) + shade.
+     Variants only swap --fabric-tint. Children sit above the texture via isolation. */
+  .fabric {
+    --fabric-tint:
+      radial-gradient(60% 55% at 35% 64%, #6d2a63 0%, transparent 70%),
+      radial-gradient(45% 50% at 0% 72%, #6b3048 0%, transparent 70%),
+      radial-gradient(55% 70% at 100% 78%, #0e080f 0%, transparent 72%),
+      linear-gradient(180deg, #77606f 0%, #6a5163 35%, #4d2f46 70%, #2a1828 100%);
+    position: relative;
+    isolation: isolate;
+    background: var(--fabric-tint);
+    background-color: var(--vinyl);
+  }
+  .fabric::before,
+  .fabric::after {
     content: "";
     position: absolute;
     inset: 0;
-    opacity: 0.45;
-    mix-blend-mode: soft-light;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
   }
+  .fabric::before {
+    background: url("/textures/weave.webp") 0 0 / 600px 600px;
+    mix-blend-mode: overlay;
+    opacity: 0.95;
+  }
+  .fabric::after {
+    background:
+      linear-gradient(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.18)),
+      url("/textures/folds.webp") center / cover;
+    background-blend-mode: normal, normal;
+    mix-blend-mode: soft-light;
+  }
+  .fabric-night {
+    --fabric-tint:
+      radial-gradient(70% 60% at 30% 20%, #3c2a3c 0%, transparent 70%),
+      radial-gradient(60% 60% at 90% 100%, #2b1630 0%, transparent 70%),
+      linear-gradient(180deg, #2a2129 0%, #1d1a1e 60%, #141215 100%);
+  }
+  .fabric-slate {
+    --fabric-tint:
+      radial-gradient(70% 70% at 15% 0%, #44506b 0%, transparent 70%),
+      radial-gradient(60% 70% at 100% 100%, #201a33 0%, transparent 70%),
+      linear-gradient(180deg, #2e3a4f 0%, #222838 60%, #17171f 100%);
+  }
+
+  /* Mosaic tile: solid material color block holding a rendered object. */
+  .mosaic {
+    position: absolute;
+    z-index: 0;
+    overflow: hidden;
+    border-radius: 1rem;
+    animation: var(--animate-float);
+  }
+  .mosaic img {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+    user-select: none;
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: oklch(1 0 0 / 14%) transparent;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
   }
 }
 

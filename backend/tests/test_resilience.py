@@ -1,12 +1,65 @@
-"""Free-tier resilience: client-side RPM pacing, SDK retry wiring, readable failure classification."""
+"""Free-tier resilience: per-model pacing, quota-aware failover, single-call grounded turns, failure text."""
 
 import asyncio
+import json
 import time
 
-from panchayat.agents.models import PacedGemini, RateLimiter, resolve_model, supports_grounding
+import pytest
+from google.adk.models.google_llm import Gemini
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.adk.workflow import START, Workflow, node
+from google.genai import errors, types
+
+from panchayat.agents import models
+from panchayat.agents.models import (
+    ChainLlm,
+    PacedGemini,
+    QuotaInfo,
+    RateLimiter,
+    resolve_model,
+    supports_grounding,
+)
+from panchayat.agents.turns import grounded_structured
 from panchayat.config import Settings
+from panchayat.contracts.arguments import ArgumentDraft
+from panchayat.council.citations import bind_by_supports
 from panchayat.services.council_service import describe_failure, failure_kind
 
+
+@pytest.fixture(autouse=True)
+def _fresh_quota_state():
+    models.quota_board.reset()
+    models._limiters.clear()
+    models._merge_unsupported.clear()
+    yield
+    models.quota_board.reset()
+
+
+def _429(daily: bool, retry: str | None = None) -> errors.ClientError:
+    details: list[dict] = []
+    if daily:
+        details.append({"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                        "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]})
+    if retry:
+        details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry})
+    return errors.ClientError(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                              "message": "You exceeded your current quota", "details": details}})
+
+
+def _gm(chunks: list[tuple[str, str]], supports: list[tuple[str, list[int]]]) -> types.GroundingMetadata:
+    return types.GroundingMetadata(
+        grounding_chunks=[types.GroundingChunk(web=types.GroundingChunkWeb(uri=u, title=t)) for u, t in chunks],
+        grounding_supports=[
+            types.GroundingSupport(segment=types.Segment(text=s), grounding_chunk_indices=idx) for s, idx in supports
+        ],
+        web_search_queries=["pune four day week"],
+    )
+
+
+# ---------------------------------------------------------------- pacing + quota parsing
 
 async def test_rate_limiter_admits_rpm_then_waits(monkeypatch):
     lim = RateLimiter(rpm=3)
@@ -22,21 +75,296 @@ async def test_rate_limiter_admits_rpm_then_waits(monkeypatch):
     for _ in range(3):
         await lim.acquire()
     assert slept == []
-    await lim.acquire()  # 4th request in the same minute must wait for the window
+    await lim.acquire()
     assert len(slept) == 1 and 59.9 < slept[0] < 60.2
 
 
-def test_gemini_tier_is_paced_with_retries():
-    s = Settings(fake_llm=False, model_rpm=7, model_retry_attempts=5)
-    m = resolve_model("fast", s)
-    assert isinstance(m, PacedGemini)
-    assert m.rpm == 7 and m.retry_options is not None and m.retry_options.attempts == 5
-    assert 429 in (m.retry_options.http_status_codes or [])
-    assert supports_grounding(m)
+def test_quota_info_reads_daily_flag_and_retry_delay():
+    assert QuotaInfo(_429(daily=True)).daily
+    info = QuotaInfo(_429(daily=False, retry="33s"))
+    assert not info.daily and info.retry_after == 33.0
 
+
+def test_gemini_tier_wiring(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    s = Settings(fake_llm=False, model_fast="gemini-3.6-flash", model_rpm=7, model_retry_attempts=5,
+                 model_fallbacks=["gemini-3.1-flash-lite", "litellm:openrouter/x/y:free"])
+    m = resolve_model("fast", s)
+    assert isinstance(m, ChainLlm)
+    assert [x.model for x in m.members] == ["gemini-3.6-flash", "gemini-3.1-flash-lite"]  # no key: OpenRouter skipped
+    p = m.primary
+    assert isinstance(p, PacedGemini) and p.rpm == 7
+    assert p.retry_options is not None and p.retry_options.attempts == 5
+    assert 429 not in (p.retry_options.http_status_codes or [])  # 429 belongs to the failover logic
+    assert supports_grounding(m) and m.capabilities.output_schema_and_tools  # Gemini 3: one call per turn
+    assert not PacedGemini(model="gemini-2.5-flash").capabilities.output_schema_and_tools
+    assert not PacedGemini(model="gemini-3.6-flash", merge_mode="off").merged
+
+
+def test_structured_tier_uses_gemma_without_search(monkeypatch):
+    s = Settings(fake_llm=False, model_fast="gemini-3.6-flash", model_structured="gemma-4-31b-it", gemma_rpm=25)
+    m = resolve_model("structured", s)
+    assert m.primary.model == "gemma-4-31b-it" and m.primary.rpm == 25
+    assert not supports_grounding(m)  # Gemma accepts the search tool but never searches: never attach it
+    assert not m.merged
+    assert resolve_model("fast", s).primary.model == "gemini-3.6-flash"  # grounded tiers stay on Gemini
+
+
+def test_openrouter_member_when_key_present(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    s = Settings(fake_llm=False, model_structured="litellm:openrouter/nvidia/nemotron-3.5-super-vl:free", openrouter_rpm=18)
+    m = resolve_model("structured", s)
+    assert type(m.primary).__name__ == "PacedLiteLlm" and m.primary.rpm == 18
+    assert m.primary.model == "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    assert not supports_grounding(m)
+
+
+# ---------------------------------------------------------------- failover
+
+def _ok(text="ok"):
+    return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+
+async def test_daily_quota_fails_over_to_next_model(monkeypatch):
+    calls: list[str] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        calls.append(llm_request.model)
+        if llm_request.model == "gemini-a":
+            raise _429(daily=True)
+        yield _ok()
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    chain = ChainLlm(model="gemini-a", members=[PacedGemini(model="gemini-a", rpm=100), PacedGemini(model="gemini-b", rpm=100)])
+    out = [r async for r in chain.generate_content_async(LlmRequest(model="gemini-a"))]
+    assert calls == ["gemini-a", "gemini-b"] and out[0].content.parts[0].text == "ok"
+    assert not models.quota_board.available("gemini-a")  # parked: later calls skip it outright
+    calls.clear()
+    [r async for r in chain.generate_content_async(LlmRequest(model="gemini-a"))]
+    assert calls == ["gemini-b"]
+
+
+async def test_search_degrades_to_ungrounded_model_when_gemini_exhausted(monkeypatch):
+    seen: list[tuple[str, bool]] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        has_search = any(getattr(t, "google_search", None) is not None for t in (llm_request.config.tools or []))
+        seen.append((llm_request.model, has_search))
+        if llm_request.model.startswith("gemini"):
+            raise _429(daily=True)
+        yield _ok("ungrounded answer")
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    chain = ChainLlm(model="gemini-3.6-flash", members=[PacedGemini(model="gemini-3.6-flash", rpm=100),
+                                                       PacedGemini(model="gemma-4-31b-it", rpm=100)])
+    req = LlmRequest(model="gemini-3.6-flash", config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]))
+    out = [r async for r in chain.generate_content_async(req)]
+    assert seen == [("gemini-3.6-flash", True), ("gemma-4-31b-it", False)]  # search stripped for Gemma
+    assert out[0].content.parts[0].text == "ungrounded answer"
+
+
+async def test_merged_request_without_capable_member_is_temporary(monkeypatch):
+    models.quota_board.block("gemini-3.6-flash", 600)
+    chain = ChainLlm(model="gemini-3.6-flash", members=[PacedGemini(model="gemini-3.6-flash", rpm=100),
+                                                       PacedGemini(model="gemma-4-31b-it", rpm=100)])
+    req = LlmRequest(model="gemini-3.6-flash", config=types.GenerateContentConfig(
+        tools=[types.Tool(google_search=types.GoogleSearch())], response_schema=ArgumentDraft))
+    with pytest.raises(models.MergeUnavailable):
+        [r async for r in chain.generate_content_async(req)]
+    assert "gemini-3.6-flash" not in models._merge_unsupported  # not a permanent refusal
+
+
+async def test_merged_request_falls_back_when_capable_models_run_out(monkeypatch):
+    async def fake_generate(self, llm_request, stream=False):
+        raise _429(daily=True)
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    chain = ChainLlm(model="gemini-3.6-flash", members=[PacedGemini(model="gemini-3.6-flash", rpm=100),
+                                                       PacedGemini(model="gemini-3.5-flash-lite", rpm=100)])
+    req = LlmRequest(model="gemini-3.6-flash", config=types.GenerateContentConfig(
+        tools=[types.Tool(google_search=types.GoogleSearch())], response_schema=ArgumentDraft))
+    with pytest.raises(models.MergeUnavailable):
+        [r async for r in chain.generate_content_async(req)]
+
+
+async def test_overloaded_model_is_skipped(monkeypatch):
+    calls: list[str] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        calls.append(llm_request.model)
+        if llm_request.model == "gemma-a":
+            raise errors.ServerError(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "high demand"}})
+        yield _ok()
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    chain = ChainLlm(model="gemma-a", members=[PacedGemini(model="gemma-a", rpm=100), PacedGemini(model="gemma-b", rpm=100)])
+    out = [r async for r in chain.generate_content_async(LlmRequest(model="gemma-a"))]
+    assert calls == ["gemma-a", "gemma-b"] and out
+    assert not models.quota_board.available("gemma-a")
+
+
+async def test_unexplained_429_gets_one_short_retry(monkeypatch):
+    slept: list[float] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        raise _429(daily=False)
+        yield  # pragma: no cover
+
+    async def fake_sleep(s: float) -> None:
+        slept.append(s)
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    with pytest.raises(errors.ClientError):
+        [r async for r in PacedGemini(model="gemini-a", rpm=100).generate_content_async(LlmRequest(model="gemini-a"))]
+    assert slept == [15.0] and not models.quota_board.available("gemini-a")
+
+
+async def test_per_minute_limit_waits_retry_delay_then_succeeds(monkeypatch):
+    attempts = {"n": 0}
+    slept: list[float] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise _429(daily=False, retry="7s")
+        yield _ok()
+
+    async def fake_sleep(s: float) -> None:
+        slept.append(s)
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    m = PacedGemini(model="gemini-a", rpm=100)
+    out = [r async for r in m.generate_content_async(LlmRequest(model="gemini-a"))]
+    assert out and slept == [7.0] and attempts["n"] == 2
+
+
+# ---------------------------------------------------------------- single-call grounded turns
+
+DRAFT = {
+    "headline": "A 4-day week helps knowledge workers but strains small firms",
+    "body": "Short argument.",
+    "claims": [
+        {"text": "Iceland's trials kept productivity steady across 2,500 workers", "kind": "factual", "confidence": 0.8, "evidence_refs": []},
+        {"text": "Small manufacturers would face higher overtime costs", "kind": "causal", "confidence": 0.5, "evidence_refs": []},
+    ],
+    "stance": {"economic": 0.2, "social": 0.5, "feasibility": -0.1},
+    "counter_targets": [],
+}
+
+
+def test_bind_by_supports_attaches_only_supported_sources():
+    draft = ArgumentDraft.model_validate(DRAFT)
+    gm = _gm(
+        [("https://a.example/iceland", "Iceland trial"), ("https://b.example/other", "Other")],
+        [("Iceland's trials kept productivity steady across 2,500 workers", [0])],
+    )
+    evidence = bind_by_supports(draft, gm)
+    assert [e.url for e in evidence] == ["https://a.example/iceland", "https://b.example/other"]
+    assert draft.claims[0].evidence_refs == [1]
+    assert draft.claims[1].evidence_refs == []  # unsupported claim gets no invented citation
+
+
+async def test_merged_turn_is_one_request_with_schema_and_search(monkeypatch):
+    requests: list = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        requests.append(llm_request)
+        yield LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=json.dumps(DRAFT))]),
+            grounding_metadata=_gm(
+                [("https://a.example/iceland", "Iceland trial")],
+                [("Iceland's trials kept productivity steady across 2,500 workers", [0])],
+            ),
+        )
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    model = PacedGemini(model="gemini-3.6-flash", rpm=100)
+    result: dict = {}
+
+    async def turn_node(ctx, node_input):
+        t = await grounded_structured(ctx, name="economist", system="You are an economist.", briefing="Q?",
+                                      schema=ArgumentDraft, research_model=model, formalize_model=model)
+        result["turn"] = t
+        return {"ok": True}
+
+    wf = Workflow(name="t", edges=[(START, node(turn_node, name="turn", rerun_on_resume=True))])
+    sessions = InMemorySessionService()
+    await sessions.create_session(app_name="t", user_id="u", session_id="s")
+    runner = Runner(node=wf, app_name="t", session_service=sessions)
+    async for _ in runner.run_async(user_id="u", session_id="s",
+                                    new_message=types.Content(role="user", parts=[types.Part(text="go")])):
+        pass
+
+    assert len(requests) == 1  # research + formalize collapsed into a single call
+    req = requests[0]
+    assert req.config.response_schema is not None or req.config.response_json_schema is not None
+    assert any(getattr(t, "google_search", None) is not None for t in (req.config.tools or []))
+    turn = result["turn"]
+    assert turn.draft.claims[0].evidence_refs == [1]
+    assert turn.evidence[0].url == "https://a.example/iceland"
+
+
+async def test_merge_rejection_falls_back_to_two_phase(monkeypatch):
+    requests: list = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        requests.append(llm_request)
+        has_schema = llm_request.config.response_schema is not None or llm_request.config.response_json_schema is not None
+        has_tools = bool(llm_request.config.tools)
+        if has_schema and has_tools:
+            raise errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                                     "message": "Tool use with a response mime type: 'application/json' is unsupported"}})
+        text = json.dumps(DRAFT) if has_schema else "Analysis prose."
+        yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    model = PacedGemini(model="gemini-3.6-flash", rpm=100)
+    out: dict = {}
+
+    async def turn_node(ctx, node_input):
+        out["turn"] = await grounded_structured(ctx, name="economist", system="s", briefing="Q?",
+                                                schema=ArgumentDraft, research_model=model, formalize_model=model)
+        return {}
+
+    wf = Workflow(name="t2", edges=[(START, node(turn_node, name="turn", rerun_on_resume=True))])
+    sessions = InMemorySessionService()
+    await sessions.create_session(app_name="t2", user_id="u", session_id="s")
+    async for _ in Runner(node=wf, app_name="t2", session_service=sessions).run_async(
+        user_id="u", session_id="s", new_message=types.Content(role="user", parts=[types.Part(text="go")])
+    ):
+        pass
+
+    assert len(requests) == 3  # rejected merged call, then research + formalize
+    assert out["turn"].draft.headline.startswith("A 4-day week")
+    assert not model.merged  # remembered for the rest of the process
+
+
+# ---------------------------------------------------------------- failure text
 
 def test_failure_classification():
     quota = RuntimeError("429 RESOURCE_EXHAUSTED. You exceeded your current quota")
     assert failure_kind(quota) == "quota" and "quota" in describe_failure(quota).lower()
     assert failure_kind(RuntimeError("403 PERMISSION_DENIED")) == "auth"
     assert failure_kind(ValueError("boom")) == "internal"
+    wrapped = RuntimeError("Dynamic node council failed")
+    wrapped.__cause__ = _429(daily=True)
+    assert failure_kind(wrapped) == "quota"
+
+
+@pytest.mark.parametrize("schema_name", [
+    "arguments.ArgumentDraft", "arguments.FactCheckDraft", "council.QuestionFrameDraft",
+    "council.CouncilPlanDraft", "council.ModeratorQuestionDraft", "report.TradeOffReportDraft",
+])
+def test_llm_schemas_are_valid_for_gemini_developer_api(schema_name):
+    """Free-form dicts become additionalProperties, which the Developer API rejects client-side."""
+    import importlib
+
+    from google import genai
+    from google.genai import _transformers
+
+    mod, cls = schema_name.split(".")
+    schema = getattr(importlib.import_module(f"panchayat.contracts.{mod}"), cls)
+    _transformers.t_schema(genai.Client(api_key="offline")._api_client, schema)  # raises if unsupported

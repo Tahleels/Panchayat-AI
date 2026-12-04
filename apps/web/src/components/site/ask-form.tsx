@@ -4,7 +4,6 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { BorderBeam } from "@/components/ui/border-beam";
 import { createSession } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -42,10 +41,11 @@ export function AskForm({ className }: { className?: string }) {
     <div className={cn("w-full", className)}>
       <form
         onSubmit={(e) => { e.preventDefault(); submit(question); }}
-        className="matte-strong relative overflow-hidden rounded-[1.75rem] p-2"
+        className="matte-strong flex flex-col gap-2 rounded-[1.5rem] p-2 text-left sm:flex-row sm:items-end"
       >
-        <BorderBeam size={180} duration={9} colorFrom="#ff5ce1" colorTo="#8b5cf6" borderWidth={1.5} />
+        <label htmlFor="ask" className="sr-only">Your question for the council</label>
         <textarea
+          id="ask"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
@@ -54,27 +54,23 @@ export function AskForm({ className }: { className?: string }) {
           rows={2}
           maxLength={1000}
           placeholder="What if…"
-          aria-label="Your question for the council"
-          className="block w-full resize-none bg-transparent px-5 pt-4 pb-2 text-lg leading-relaxed text-foreground placeholder:text-muted-foreground/60 focus:outline-none md:text-xl"
+          className="block min-h-14 w-full flex-1 resize-none bg-transparent px-4 pt-3 pb-1 text-[20px] leading-[1.25] tracking-[-0.03em] text-foreground placeholder:text-foreground/45 focus:outline-none"
         />
-        <div className="flex items-center justify-between gap-3 px-3 pb-2">
-          <span className="eyebrow hidden sm:block">Grounded · Fact-checked · Multilingual</span>
-          <button type="submit" disabled={pending} className="pill-primary ml-auto">
-            {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-            {pending ? "Convening" : "Convene council"}
-            {!pending && <ArrowUpRight className="size-4" />}
-          </button>
-        </div>
+        <button type="submit" disabled={pending} className="pill-primary m-1 shrink-0">
+          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+          {pending ? "Convening" : "Convene council"}
+          {!pending && <ArrowUpRight className="size-4" />}
+        </button>
       </form>
-      {error && <p className="mt-3 px-2 text-sm text-rose">{error}</p>}
-      <div className="mt-5 flex flex-wrap gap-2">
+      {error && <p role="alert" className="mt-3 px-2 text-[15px] text-rose">{error}</p>}
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
         {EXAMPLES.map((q) => (
           <button
             key={q}
             type="button"
             onClick={() => { setQuestion(q); submit(q); }}
             disabled={pending}
-            className="rounded-full bg-white/[0.04] px-4 py-2 text-left text-sm text-muted-foreground ring-1 ring-white/10 transition-colors hover:bg-white/[0.08] hover:text-foreground"
+            className="min-h-11 rounded-full bg-foreground/[0.06] px-4 py-2 text-center text-balance sm:truncate sm:py-0 text-[15px] tracking-[-0.02em] text-foreground/80 transition-colors hover:bg-foreground/[0.12] hover:text-foreground"
           >
             {q}
           </button>

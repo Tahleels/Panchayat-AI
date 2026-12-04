@@ -34,16 +34,16 @@ function PhaseRail() {
         <li key={k} className="flex items-center gap-2">
           <span
             className={cn(
-              "inline-flex items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] uppercase ring-1 transition-colors",
-              i < idx ? "bg-white/[0.06] text-foreground/80 ring-white/10"
+              "inline-flex items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[11px] tracking-[0.03em] uppercase ring-1 transition-colors",
+              i < idx ? "bg-foreground/[0.06] text-foreground/80 ring-foreground/10"
               : i === idx ? "bg-primary/15 text-primary ring-primary/40"
-              : "text-muted-foreground/60 ring-white/[0.06]",
+              : "text-muted-foreground/60 ring-foreground/[0.06]",
             )}
           >
             {i === idx && <span className="size-1.5 animate-pulse rounded-full bg-primary" />}
             {label}
           </span>
-          {i < PHASES.length - 1 && <span className="hidden h-px w-4 bg-white/10 sm:block" />}
+          {i < PHASES.length - 1 && <span className="hidden h-px w-4 bg-foreground/10 sm:block" />}
         </li>
       ))}
     </ol>
@@ -65,21 +65,21 @@ function Roster({ focusedId, onFocus }: { focusedId: string | null; onFocus: (id
             onClick={() => onFocus(s.persona_id)}
             title={s.mandate}
             className={cn(
-              "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]",
-              focusedId === s.persona_id && "bg-white/[0.06] ring-1 ring-white/10",
+              "flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-foreground/[0.06]",
+              focusedId === s.persona_id && "bg-foreground/[0.06] ring-1 ring-foreground/10",
             )}
           >
             <Avatar seat={s} size={26} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium">{s.display_name}</span>
-              <span className="block truncate font-mono text-[9px] tracking-[0.12em] uppercase" style={{ color: clusterColor(s.cluster) }}>
+              <span className="block truncate text-[14px] font-medium tracking-[-0.02em]">{s.display_name}</span>
+              <span className="block truncate font-mono text-[11px] tracking-[0.03em] uppercase" style={{ color: clusterColor(s.cluster) }}>
                 {s.is_guest ? "Guest expert" : CLUSTER_LABEL[s.cluster] ?? s.cluster}
               </span>
             </span>
             <span
               className={cn(
                 "size-2 rounded-full",
-                active ? "animate-pulse bg-primary" : st === "done" ? "bg-teal/80" : st === "timeout" || st === "superseded" ? "bg-rose/60" : "bg-white/15",
+                active ? "animate-pulse bg-primary" : st === "done" ? "bg-teal/80" : st === "timeout" || st === "superseded" ? "bg-rose/60" : "bg-foreground/15",
               )}
             />
           </button>
@@ -96,7 +96,7 @@ function RoundsLog() {
     <ol className="space-y-2">
       {rounds.map((r) => (
         <li key={r.round} className="flex items-start gap-3 text-[13px]">
-          <span className="mt-0.5 rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground ring-1 ring-white/10">
+          <span className="mt-0.5 rounded-md bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground ring-1 ring-foreground/10">
             R{r.round}
           </span>
           <span className="flex-1 text-foreground/75">
@@ -148,12 +148,12 @@ function Council({ sid }: { sid: string }) {
       {/* -------------------------------------------------- header */}
       <header className="flex flex-col gap-5 py-6 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-4">
-          <Link href="/" className="grid size-10 shrink-0 place-items-center rounded-full bg-white/[0.05] ring-1 ring-white/10 transition-colors hover:bg-white/10" aria-label="Back">
+          <Link href="/" className="grid size-11 shrink-0 place-items-center rounded-full bg-foreground/[0.06] transition-colors hover:bg-foreground/[0.12]" aria-label="Back">
             <ArrowLeft className="size-4" />
           </Link>
           <div className="min-w-0">
             <p className="eyebrow">Council in session</p>
-            <h1 className="mt-1 truncate text-xl font-semibold tracking-[-0.03em] md:text-2xl">{question ?? "Convening…"}</h1>
+            <h1 className="mt-2 truncate text-[clamp(1.4rem,2.4vw,2rem)] leading-[1.05]">{question ?? "Convening…"}</h1>
           </div>
         </div>
         <PhaseRail />
@@ -168,7 +168,7 @@ function Council({ sid }: { sid: string }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         {/* -------------------------------------------------- arena column */}
         <aside className="lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)] lg:self-start">
-          <div className="matte flex h-full flex-col overflow-hidden rounded-[1.8rem]">
+          <div className="dark fabric fabric-night flex h-full flex-col overflow-hidden rounded-2xl">
             <div className="relative h-[340px] shrink-0 md:h-[420px] lg:h-auto lg:flex-1 lg:min-h-[320px]">
               <Arena
                 seats={arenaSeats}
@@ -184,19 +184,19 @@ function Council({ sid }: { sid: string }) {
               {frame && (
                 <div className="pointer-events-none absolute top-4 left-4 flex max-w-[55%] flex-wrap gap-1.5">
                   {frame.dimensions.map((d) => (
-                    <span key={d} className="rounded-full bg-black/20 px-2.5 py-1 font-mono text-[9px] tracking-[0.12em] uppercase text-foreground/70 ring-1 ring-white/10 backdrop-blur">
+                    <span key={d} className="rounded-full bg-black/20 px-2.5 py-1 font-mono text-[11px] tracking-[0.03em] uppercase text-foreground/70 ring-1 ring-foreground/10 backdrop-blur">
                       {humanize(d)}
                     </span>
                   ))}
                 </div>
               )}
             </div>
-            <div className="scrollbar-thin max-h-[42vh] space-y-5 overflow-y-auto border-t border-white/[0.06] p-4 md:p-5">
+            <div className="scrollbar-thin max-h-[42vh] space-y-5 overflow-y-auto border-t border-foreground/[0.06] p-4 md:p-5">
               <Roster focusedId={focusedId} onFocus={focus} />
               <RoundsLog />
               {recalled && (recalled.findings.length > 0 || recalled.precedent) && (
                 <div className="rounded-xl bg-violet/[0.08] p-3 text-[12px] ring-1 ring-violet/25">
-                  <p className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] uppercase text-violet">
+                  <p className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.03em] uppercase text-violet">
                     <Database className="size-3" /> Recalled from earlier councils
                   </p>
                   {recalled.precedent && <p className="mt-1.5 text-foreground/80">Similar question: “{recalled.precedent.question}”</p>}
@@ -204,7 +204,7 @@ function Council({ sid }: { sid: string }) {
                 </div>
               )}
               {memory && (
-                <p className="font-mono text-[10px] tracking-[0.12em] uppercase text-muted-foreground">
+                <p className="font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">
                   Memory: {memory.committed ? `saved (${memory.ops.length} findings)` : `not saved — ${memory.reason}`}
                 </p>
               )}
@@ -215,11 +215,11 @@ function Council({ sid }: { sid: string }) {
         {/* -------------------------------------------------- debate / report column */}
         <section className="min-w-0">
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="mb-5 h-11 rounded-full bg-white/[0.04] p-1 ring-1 ring-white/10">
-              <TabsTrigger value="debate" className="rounded-full px-5 font-mono text-[11px] tracking-[0.14em] uppercase data-[state=active]:bg-white/10">
+            <TabsList className="mb-5 h-[52px] rounded-full bg-foreground/[0.05] p-1">
+              <TabsTrigger value="debate" className="min-h-11 rounded-full px-5 font-mono text-[12px] tracking-[0.03em] uppercase data-[state=active]:bg-secondary data-[state=active]:text-secondary-foreground">
                 Debate
               </TabsTrigger>
-              <TabsTrigger value="report" disabled={!report} className="rounded-full px-5 font-mono text-[11px] tracking-[0.14em] uppercase data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <TabsTrigger value="report" disabled={!report} className="min-h-11 rounded-full px-5 font-mono text-[12px] tracking-[0.03em] uppercase data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                 Report {!report && status === "running" ? "· pending" : ""}
               </TabsTrigger>
             </TabsList>

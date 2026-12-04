@@ -194,7 +194,8 @@ function LabelProjector() {
       obj.getWorldPosition(v);
       const dist = v.distanceTo(camPos);
       v.project(camera);
-      const x = ((v.x + 1) / 2) * size.width;
+      const half = (el.offsetWidth / 2) * 1.0 + 8; // keep the whole label inside the panel
+      const x = THREE.MathUtils.clamp(((v.x + 1) / 2) * size.width, half, Math.max(half, size.width - half));
       const y = ((1 - v.y) / 2) * size.height + 26;
       const scale = THREE.MathUtils.clamp(8.5 / dist, 0.72, 1.0);
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${scale.toFixed(3)})`;
@@ -298,7 +299,7 @@ export default function ArenaCanvas(props: ArenaProps & { interactive?: boolean 
                       if (el) registry.labels.set(s.persona_id, el);
                       else registry.labels.delete(s.persona_id);
                     }}
-                    className="absolute top-0 left-0 origin-top whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.14em] uppercase opacity-0 backdrop-blur-md will-change-transform"
+                    className="absolute top-0 left-0 origin-top whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] tracking-[0.14em] uppercase opacity-0 backdrop-blur-md will-change-transform"
                     style={{
                       background: "rgba(30,20,36,0.7)",
                       boxShadow: `inset 0 0 0 1px ${focusedId === s.persona_id ? clusterColor(s.cluster) : "rgba(255,255,255,0.1)"}`,

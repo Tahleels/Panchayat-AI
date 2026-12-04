@@ -7,15 +7,23 @@ same source has one number across the whole debate and the final report.
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from pydantic import BaseModel
 
 from panchayat.contracts.arguments import Evidence
 
 
 def extract_evidence(grounding_metadata: Any) -> list[Evidence]:
     """Turn one response's grounding metadata into a local, 1-based evidence list."""
+    return _extract(grounding_metadata)[0]
+
+
+def _extract(grounding_metadata: Any) -> tuple[list[Evidence], dict[int, int]]:
+    """Evidence list plus the grounding-chunk index → local ref mapping."""
     if grounding_metadata is None:
-        return []
+        return [], {}
     chunks = getattr(grounding_metadata, "grounding_chunks", None) or []
     supports = getattr(grounding_metadata, "grounding_supports", None) or []
 
@@ -29,11 +37,13 @@ def extract_evidence(grounding_metadata: Any) -> list[Evidence]:
                 snippets[idx] = (text, scores[pos] if pos < len(scores) else None)
 
     out: list[Evidence] = []
+    chunk_ref: dict[int, int] = {}
     for i, ch in enumerate(chunks):
         web = getattr(ch, "web", None)
         if not web or not getattr(web, "uri", None):
             continue
         snippet, conf = snippets.get(i, (None, None))
+        chunk_ref[i] = len(out) + 1
         out.append(
             Evidence(
                 ref=len(out) + 1,
@@ -43,7 +53,55 @@ def extract_evidence(grounding_metadata: Any) -> list[Evidence]:
                 support_confidence=conf,
             )
         )
-    return out
+    return out, chunk_ref
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^0-9a-z]+", " ", text.lower()).strip()
+
+
+def _overlaps(segment: str, text: str) -> bool:
+    a, b = _norm(segment), _norm(text)
+    if len(a) < 12 or len(b) < 12:
+        return False
+    if a in b or b in a:
+        return True
+    ta, tb = set(a.split()), set(b.split())
+    return len(ta & tb) / max(1, min(len(ta), len(tb))) >= 0.6
+
+
+def _cited_items(node: Any) -> list[BaseModel]:
+    """Every sub-model carrying ``evidence_refs`` (claims, verdicts), depth-first."""
+    found: list[BaseModel] = []
+    if isinstance(node, BaseModel):
+        if "evidence_refs" in type(node).model_fields:
+            found.append(node)
+        for name in type(node).model_fields:
+            found.extend(_cited_items(getattr(node, name)))
+    elif isinstance(node, list):
+        for item in node:
+            found.extend(_cited_items(item))
+    return found
+
+
+def bind_by_supports(draft: BaseModel, grounding_metadata: Any) -> list[Evidence]:
+    """Single-call turns: attach sources to each claim from Gemini's own grounding supports.
+
+    A support says "this span of the answer is backed by chunks i, j". Any claim (or verdict rationale)
+    whose text overlaps a supported span gets those chunks as ``evidence_refs``. Nothing is guessed:
+    a claim with no supported span keeps no citation.
+    """
+    evidence, chunk_ref = _extract(grounding_metadata)
+    supports = getattr(grounding_metadata, "grounding_supports", None) or []
+    spans = [
+        (getattr(getattr(s, "segment", None), "text", "") or "", getattr(s, "grounding_chunk_indices", None) or [])
+        for s in supports
+    ]
+    for item in _cited_items(draft):
+        text = getattr(item, "text", None) or getattr(item, "rationale", None) or ""
+        refs = {chunk_ref[i] for seg, idx in spans if _overlaps(seg, text) for i in idx if i in chunk_ref}
+        item.evidence_refs = sorted(refs)  # type: ignore[attr-defined]
+    return evidence
 
 
 def evidence_block(evidence: list[Evidence]) -> str:

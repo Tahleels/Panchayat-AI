@@ -13,8 +13,8 @@ export function Avatar({ seat, size = 36 }: { seat?: Seat; size?: number }) {
   const color = clusterColor(seat?.cluster);
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold text-[#1b1220]"
-      style={{ width: size, height: size, background: color, boxShadow: `0 0 0 3px ${color}22, 0 0 18px ${color}55` }}
+      className="grid shrink-0 place-items-center rounded-full font-mono text-[11px] font-semibold text-vinyl"
+      style={{ width: size, height: size, background: color, boxShadow: `0 0 0 3px ${color}26` }}
     >
       {seat ? initials(seat.display_name) : "?"}
     </span>
@@ -27,7 +27,7 @@ function StanceStrip({ stance }: { stance: Record<string, number> }) {
       {Object.entries(stance).map(([d, v]) => (
         <span
           key={d}
-          className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] uppercase ring-1 ring-white/10"
+          className="inline-flex items-center gap-1.5 rounded-full bg-foreground/[0.04] px-2.5 py-1 font-mono text-[11px] tracking-[0.03em] uppercase ring-1 ring-foreground/10"
         >
           <span className="text-muted-foreground">{humanize(d)}</span>
           <span className={cn("tabular-nums", v > 0.15 ? "text-teal" : v < -0.15 ? "text-rose" : "text-foreground/70")}>
@@ -44,16 +44,16 @@ function ClaimRow({ claim }: { claim: Claim }) {
   const live = useCouncil((s) => s.claims[claim.claim_id]) ?? claim;
   const verdict = live.verification ? VERDICT_STYLE[live.verification.verdict] : null;
   return (
-    <li className="group rounded-xl bg-white/[0.025] px-3.5 py-3 ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.04]">
+    <li className="group rounded-xl bg-foreground/[0.025] px-3.5 py-3 ring-1 ring-foreground/[0.06] transition-colors hover:bg-foreground/[0.04]">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-muted-foreground">{live.kind}</span>
-        <span className="h-1 w-14 overflow-hidden rounded-full bg-white/10" title={`Confidence ${Math.round(live.confidence * 100)}%`}>
+        <span className="font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">{live.kind}</span>
+        <span className="h-1 w-14 overflow-hidden rounded-full bg-foreground/10" title={`Confidence ${Math.round(live.confidence * 100)}%`}>
           <span className="block h-full rounded-full bg-primary/80" style={{ width: `${live.confidence * 100}%` }} />
         </span>
         {verdict && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className={cn("rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.1em] uppercase ring-1", verdict.className)}>
+              <span className={cn("rounded-full px-2 py-0.5 font-mono text-[11px] tracking-[0.03em] uppercase ring-1", verdict.className)}>
                 {verdict.label}
               </span>
             </TooltipTrigger>
@@ -70,7 +70,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
             target="_blank"
             rel="noreferrer"
             title={e.title}
-            className="ml-1 inline-flex -translate-y-0.5 items-center rounded-md bg-primary/12 px-1.5 font-mono text-[10px] text-primary ring-1 ring-primary/25 transition-colors hover:bg-primary/25"
+            className="ml-1 inline-flex -translate-y-0.5 items-center rounded-md bg-primary/12 px-1.5 font-mono text-[11px] text-primary ring-1 ring-primary/25 transition-colors hover:bg-primary/25"
           >
             {e.ref}
           </a>
@@ -91,10 +91,10 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
       : turn.status === "timeout" ? "ran out of time this round"
       : "couldn't complete this turn";
     return (
-      <div className="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm text-muted-foreground ring-1 ring-white/[0.06] ring-dashed">
+      <div className="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm text-muted-foreground ring-1 ring-foreground/[0.06] ring-dashed">
         <Icon className="size-4" />
         <span><span className="text-foreground/80">{name}</span> {msg}</span>
-        <span className="ml-auto font-mono text-[10px] tracking-[0.12em] uppercase">Round {turn.round}</span>
+        <span className="ml-auto font-mono text-[11px] tracking-[0.03em] uppercase">Round {turn.round}</span>
       </div>
     );
   }
@@ -104,7 +104,7 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
       initial={{ opacity: 0, y: 12, filter: "blur(4px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
       transition={{ type: "spring", stiffness: 140, damping: 20 }}
-      className={cn("matte rounded-[1.4rem] p-5 md:p-6", depth > 0 && "rounded-[1.2rem]")}
+      className={cn("matte rounded-2xl p-5 md:p-6", depth > 0 && "rounded-2xl")}
       id={`turn-${turn.agent_id}-${turn.round}`}
     >
       <header className="flex items-start gap-3">
@@ -112,8 +112,8 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="font-semibold tracking-[-0.01em]">{name}</span>
-            {seat?.is_guest && <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[9px] tracking-[0.12em] uppercase">Guest</span>}
-            <span className="font-mono text-[10px] tracking-[0.12em] uppercase text-muted-foreground">
+            {seat?.is_guest && <span className="rounded-full bg-foreground/10 px-2 py-0.5 font-mono text-[11px] tracking-[0.03em] uppercase">Guest</span>}
+            <span className="font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">
               {turn.kind === "opening" ? "Opening" : `Round ${turn.round}`}
               {turn.latency_ms ? ` · ${(turn.latency_ms / 1000).toFixed(1)}s` : ""}
             </span>
@@ -126,7 +126,7 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
                   <Tooltip key={`${ct.target_claim_id}-${ct.relation}`}>
                     <TooltipTrigger asChild>
                       <span
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.08em] uppercase ring-1"
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] tracking-[0.08em] uppercase ring-1"
                         style={{ color: RELATION_COLORS[ct.relation], boxShadow: `inset 0 0 0 1px ${RELATION_COLORS[ct.relation]}40`, background: `${RELATION_COLORS[ct.relation]}12` }}
                       >
                         <CornerDownRight className="size-3" />
@@ -160,7 +160,7 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <StanceStrip stance={turn.stance} />
         {turn.claims.some((c) => c.evidence.length) && (
-          <span className="inline-flex items-center gap-1 font-mono text-[10px] tracking-[0.12em] uppercase text-muted-foreground">
+          <span className="inline-flex items-center gap-1 font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">
             <ExternalLink className="size-3" /> Grounded
           </span>
         )}

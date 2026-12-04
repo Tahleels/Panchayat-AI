@@ -22,11 +22,11 @@ export function RadarChart({ axes, size = 360 }: { axes: RadarAxis[]; size?: num
   const agreement = axes.map((ax, i) => pt(i, ax.agreement).join(",")).join(" ");
 
   return (
-    <svg viewBox="0 0 360 360" width="100%" style={{ maxWidth: size }} className="overflow-visible">
+    <svg viewBox="0 0 360 360" width="100%" style={{ maxWidth: size }} className="overflow-visible text-foreground">
       <defs>
         <radialGradient id="radarFill" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stopColor="#ff5ce1" stopOpacity={0.55} />
-          <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.25} />
+          <stop offset="0%" stopColor="#e042ff" stopOpacity={0.5} />
+          <stop offset="100%" stopColor="#7f39ff" stopOpacity={0.22} />
         </radialGradient>
       </defs>
       {[0.25, 0.5, 0.75, 1].map((r) => (
@@ -34,20 +34,20 @@ export function RadarChart({ axes, size = 360 }: { axes: RadarAxis[]; size?: num
           key={r}
           points={axes.map((_, i) => pt(i, r).join(",")).join(" ")}
           fill="none"
-          stroke="white"
-          strokeOpacity={r === 0.5 ? 0.22 : 0.07}
+          stroke="currentColor"
+          strokeOpacity={r === 0.5 ? 0.3 : 0.1}
           strokeDasharray={r === 0.5 ? "3 4" : undefined}
         />
       ))}
       {axes.map((_, i) => {
         const [x, y] = pt(i, 1);
-        return <line key={i} x1={c} y1={c} x2={x} y2={y} stroke="white" strokeOpacity={0.07} />;
+        return <line key={i} x1={c} y1={c} x2={x} y2={y} stroke="currentColor" strokeOpacity={0.1} />;
       })}
       <motion.polygon
         points={agreement}
         fill="none"
-        stroke="#5eead4"
-        strokeOpacity={0.6}
+        stroke="var(--teal)"
+        strokeOpacity={0.75}
         strokeWidth={1.2}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -56,11 +56,11 @@ export function RadarChart({ axes, size = 360 }: { axes: RadarAxis[]; size?: num
       <motion.polygon
         points={shape}
         fill="url(#radarFill)"
-        stroke="#ff5ce1"
+        stroke="#c21fe6"
         strokeWidth={2}
         initial={{ opacity: 0, scale: 0.6 }}
         animate={{ opacity: 1, scale: 1 }}
-        style={{ transformOrigin: "180px 180px", filter: "drop-shadow(0 0 12px rgba(255,92,225,0.4))" }}
+        style={{ transformOrigin: "180px 180px", filter: "drop-shadow(0 4px 14px rgba(224,66,255,0.35))" }}
         transition={{ type: "spring", stiffness: 70, damping: 16 }}
       />
       {axes.map((ax, i) => {
@@ -68,11 +68,11 @@ export function RadarChart({ axes, size = 360 }: { axes: RadarAxis[]; size?: num
         const [lx, ly] = pt(i, 1.2);
         return (
           <g key={ax.dimension}>
-            <circle cx={x} cy={y} r={4} fill="#ffd1f7" />
-            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" className="fill-foreground font-mono text-[10px] tracking-[0.12em] uppercase">
+            <circle cx={x} cy={y} r={4.5} fill="#ffffff" stroke="#c21fe6" strokeWidth={2} />
+            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" className="fill-foreground font-mono text-[11px] tracking-[0.03em] uppercase">
               {humanize(ax.dimension)}
             </text>
-            <text x={lx} y={ly + 13} textAnchor="middle" className={ax.mean_stance >= 0 ? "fill-teal text-[10px]" : "fill-rose text-[10px]"}>
+            <text x={lx} y={ly + 15} textAnchor="middle" className={ax.mean_stance >= 0 ? "fill-teal text-[12px] font-medium" : "fill-rose text-[12px] font-medium"}>
               {ax.mean_stance > 0 ? "+" : ""}
               {ax.mean_stance.toFixed(2)}
             </text>

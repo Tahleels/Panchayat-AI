@@ -64,7 +64,7 @@ async def speak(ctx: Context, node_input: dict[str, Any]) -> dict[str, Any]:
                     briefing=briefing,
                     schema=ArgumentDraft,
                     research_model=resolve_model(persona.model_tier, rt.settings),
-                    formalize_model=resolve_model("fast", rt.settings),
+                    formalize_model=resolve_model("structured", rt.settings),
                     grounded=persona.grounded,
                 )
         result |= {
@@ -129,8 +129,9 @@ def ingest_round(bb: Blackboard, results: list[dict[str, Any]]) -> tuple[list[Ar
                 relation=ct.relation, strength=ct.strength, reason=ct.reason,
             ))
 
-        dims = bb.frame.dimensions if bb.frame else list(draft.stance)
-        stance = {d: max(-1.0, min(1.0, float(draft.stance.get(d, 0.0)))) for d in dims}
+        given = draft.stance_map()
+        dims = bb.frame.dimensions if bb.frame else list(given)
+        stance = {d: max(-1.0, min(1.0, float(given.get(d, 0.0)))) for d in dims}
         arg = Argument(
             turn_id=turn_id, agent_id=a.persona_id, round=a.round, kind=a.kind, status="ok",
             headline=draft.headline[:140], body=draft.body, claims=claims, counter_targets=targets,

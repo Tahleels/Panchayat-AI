@@ -10,6 +10,7 @@ into one call. When a model reports True, ``single_call`` can collapse them.
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -22,9 +23,19 @@ from google.adk.tools import google_search
 from pydantic import BaseModel
 
 from panchayat.contracts.arguments import Evidence
-from panchayat.council.citations import evidence_block, extract_evidence
+from panchayat.council.citations import bind_by_supports, evidence_block, extract_evidence
 
-from .models import model_label, supports_grounding
+from .models import (
+    MergeUnavailable,
+    _chain,
+    can_merge,
+    is_merge_rejection,
+    mark_merge_unsupported,
+    model_label,
+    supports_grounding,
+)
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -41,6 +52,50 @@ def _safe_name(s: str) -> str:
     return "".join(c if c.isalnum() or c == "_" else "_" for c in s)[:60]
 
 
+async def _merged_turn[T: BaseModel](
+    ctx: Context, *, name: str, system: str, briefing: str, schema: type[T], model: Any
+) -> TurnResult[T]:
+    """One call: Google Search grounding AND the typed schema (Gemini 3+). Halves calls per turn.
+
+    The model can't see numbered evidence in a single call, so it leaves ``evidence_refs`` empty and
+    claims are bound to sources afterwards from the response's own ``grounding_supports``.
+    """
+    from .prompts import merged_task
+
+    started = time.perf_counter()
+    captured: list[Any] = []
+
+    def capture(callback_context: CallbackContext, llm_response: LlmResponse) -> None:
+        if llm_response.grounding_metadata is not None:
+            captured.append(llm_response.grounding_metadata)
+
+    agent = LlmAgent(
+        name=_safe_name(f"{name}_turn"),
+        model=model,
+        instruction=lambda _ctx: system,
+        tools=[google_search],
+        output_schema=schema,
+        include_contents="none",
+        after_model_callback=capture,
+    )
+    raw = await ctx.run_node(agent, node_input=merged_task(briefing, schema.__name__))
+    draft = schema.model_validate(raw)
+    evidence: list[Evidence] = []
+    queries: list[str] = []
+    for gm in captured:
+        queries.extend(getattr(gm, "web_search_queries", None) or [])
+    if captured:
+        evidence = bind_by_supports(draft, captured[-1])
+    return TurnResult(
+        draft=draft,
+        evidence=evidence,
+        research_text="",
+        model=model_label(model),
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        grounding_queries=queries,
+    )
+
+
 async def grounded_structured[T: BaseModel](
     ctx: Context,
     *,
@@ -52,6 +107,17 @@ async def grounded_structured[T: BaseModel](
     formalize_model: Any,
     grounded: bool = True,
 ) -> TurnResult[T]:
+    if grounded and can_merge(research_model):
+        try:
+            return await _merged_turn(ctx, name=name, system=system, briefing=briefing, schema=schema, model=research_model)
+        except Exception as exc:
+            if any(isinstance(e, MergeUnavailable) for e in _chain(exc)):
+                pass  # merge-capable models are rate-limited right now: two phases for this turn only
+            elif is_merge_rejection(exc):  # the model refuses schema + tools together: remember it
+                log.warning("model %s rejected merged grounded turns; using two-phase turns", model_label(research_model))
+                mark_merge_unsupported(research_model)
+            else:
+                raise
     started = time.perf_counter()
     captured: list[Any] = []
 

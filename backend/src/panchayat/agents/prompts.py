@@ -41,6 +41,21 @@ def formalize_task(briefing: str, research_text: str, evidence_block: str, schem
     )
 
 
+def merged_task(briefing: str, schema_hint: str) -> str:
+    """Single-call turn (Gemini 3+): research with Google Search and answer directly in the schema."""
+    return (
+        f"TASK: Use Google Search to find current, specific evidence, then answer in the {schema_hint} JSON "
+        "schema.\nRules:\n"
+        "- State each claim in your own words as one checkable sentence that restates the fact you found.\n"
+        "- Leave every evidence_refs list EMPTY: sources are attached automatically from your searches.\n"
+        "- Never write URLs.\n"
+        "- A factual or causal claim you could not find support for must carry confidence <= 0.5.\n"
+        "- counter_targets may only reference claim IDs listed in the briefing.\n"
+        "- stance must contain every dimension listed in the briefing.\n\n"
+        f"{briefing}"
+    )
+
+
 WARM_START_RESEARCH = (
     "You are the Researcher preparing a neutral background briefing for a council debate. "
     "Use Google Search to collect the most relevant facts, data, precedents and current context for the "

@@ -108,7 +108,7 @@ async def warm_start_node(ctx: Context) -> dict[str, Any]:
     draft = await structured_only(
         ctx, name="frame_question", system=FRAME_TASK + "\nAgent id: moderator",
         task=f"QUESTION: {bb.question}\n<background>\n{background[:3000]}\n</background>",
-        schema=QuestionFrameDraft, model=resolve_model("fast", rt.settings),
+        schema=QuestionFrameDraft, model=resolve_model("structured", rt.settings),
     )
     bb.frame = QuestionFrame(question=bb.question, **draft.model_dump())
     write_bb(ctx, bb)
@@ -198,7 +198,7 @@ async def plan_council_node(ctx: Context) -> list[dict[str, Any]]:
         task=(f"PROPOSITION: {frame.proposition}\nDIMENSIONS: {', '.join(frame.dimensions)}\n"
               f"SUB-QUESTIONS: {' | '.join(frame.sub_questions)}\n"
               f"Seat at most {rt.settings.max_specialists} specialists.\nCANDIDATES:\n{cand_text}"),
-        schema=CouncilPlanDraft, model=resolve_model("fast", rt.settings),
+        schema=CouncilPlanDraft, model=resolve_model("structured", rt.settings),
     )
     bb.seats = enforce_council(plan, frame, candidates, rt.registry,
                                max_specialists=rt.settings.max_specialists,
@@ -333,7 +333,7 @@ async def _ask_new_question(ctx: Context, rt: Any, bb: Blackboard) -> ModeratorQ
             ctx, name=f"moderator_question_r{bb.round}", system=MODERATOR_QUESTION_TASK + "\nAgent id: moderator",
             task=f"PROPOSITION: {bb.frame.proposition if bb.frame else bb.question}\nSEATS: {seats}\n"
                  f"UNUSED EVIDENCE:\n<evidence>\n{evidence_block(unused)}\n</evidence>",
-            schema=ModeratorQuestionDraft, model=resolve_model("fast", rt.settings),
+            schema=ModeratorQuestionDraft, model=resolve_model("structured", rt.settings),
         )
     except Exception:
         log.exception("moderator question failed")
