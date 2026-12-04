@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"  # backend/.env, whatever the working directory
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     env: Literal["dev", "test", "prod"] = "dev"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"])
@@ -66,6 +70,9 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     # pydantic-settings reads .env into Settings only; the Gemini SDK (and ADK) read GOOGLE_API_KEY from
-    # the process environment, so export .env there too. Real env vars still win (override=False).
-    load_dotenv(override=False)
+    # the process environment, so export .env there too. Real env vars still win, except EMPTY ones
+    # (e.g. a stray `GOOGLE_API_KEY=` in the shell), which would otherwise hide the key in .env.
+    for key, value in dotenv_values(ENV_FILE).items():
+        if value and not os.environ.get(key):
+            os.environ[key] = value
     return Settings()

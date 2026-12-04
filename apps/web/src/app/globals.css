@@ -163,6 +163,9 @@
     0%, 90%, 100% { background-position: calc(-100% - var(--shiny-width)) 0; }
     30%, 60% { background-position: calc(100% + var(--shiny-width)) 0; }
   }
+  @keyframes marquee {
+    to { transform: translateX(-100%); }
+  }
   @keyframes float {
     0%, 100% { transform: translate3d(0, 0, 0); }
     50% { transform: translate3d(0, -10px, 0); }
