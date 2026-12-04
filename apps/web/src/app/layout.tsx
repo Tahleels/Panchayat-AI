@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Azeret_Mono, Inter_Tight, Work_Sans } from "next/font/google";
 
+import { SmoothScroll } from "@/components/site/smooth-scroll";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import "./globals.css";
@@ -23,7 +24,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${workSans.variable} ${azeretMono.variable} ${display.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
+        <SmoothScroll>
+          <TooltipProvider delayDuration={150}>{children}</TooltipProvider>
+        </SmoothScroll>
       </body>
     </html>
   );

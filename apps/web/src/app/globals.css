@@ -298,6 +298,7 @@
   /* Mosaic tile: solid material color block holding a rendered object. */
   .mosaic {
     position: absolute;
+    will-change: transform; /* own GPU layer: moving it never repaints the page */
     z-index: 0;
     overflow: hidden;
     border-radius: 1rem;
@@ -314,6 +315,11 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
   }
+}
+
+/* While the page glides, elements sliding under a still cursor shouldn't flash their hover states. */
+html.lenis-scrolling body * {
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
