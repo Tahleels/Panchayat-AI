@@ -23,10 +23,14 @@ say "Enabling APIs (first run takes a minute)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   aiplatform.googleapis.com --quiet
 
-say "Granting the runtime service account access to Vertex AI"
+say "Granting the build/runtime service account the roles it needs"
 SA="$PN-compute@developer.gserviceaccount.com"
-gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
-  --role=roles/aiplatform.user --condition=None --quiet >/dev/null || echo "(skipped: could not grant role; it may already be allowed)"
+for ROLE in roles/run.builder roles/serviceusage.serviceUsageConsumer roles/logging.logWriter \
+            roles/artifactregistry.writer roles/storage.objectViewer roles/aiplatform.user; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
+    --role="$ROLE" --condition=None --quiet >/dev/null && echo "  $ROLE" || echo "  (could not grant $ROLE)"
+done
+echo "  waiting 60s for permissions to propagate"; sleep 60
 
 say "Finding Gemini models this project can use"
 TOKEN=$(gcloud auth print-access-token)
