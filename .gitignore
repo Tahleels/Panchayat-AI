@@ -18,3 +18,6 @@ node_modules/
 # Next.js generated
 apps/web/next-env.d.ts
 *.tsbuildinfo
+
+# Demo video: keep the final cut, script and voiceover; skip drafts
+/demo-video/*firstcut*

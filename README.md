@@ -8,6 +8,8 @@
 
 **Ask a “what if”. A council of AI specialists researches it, argues it out and fact-checks each other live, then hands you the trade-offs.**
 
+**[Try it live](https://panchayat-web-577230620165.asia-south1.run.app)** · **[Watch the 70-second demo](demo-video/Panchayat_AI_demo.mp4)** · **[API docs](https://panchayat-api-577230620165.asia-south1.run.app/docs)**
+
 <br />
 
 ![Python](https://img.shields.io/badge/Python-3.12-1d1d1d?style=flat-square&logo=python&logoColor=white)
