@@ -19,9 +19,9 @@ from typing import Any
 
 from google.adk.agents.context import Context
 
-from panchayat.agents.models import resolve_model
+from panchayat.agents.models import has_search_capacity, resolve_model
 from panchayat.agents.prompts import persona_header
-from panchayat.agents.turns import grounded_structured
+from panchayat.agents.turns import grounded_structured, pooled_structured
 from panchayat.contracts.arguments import (
     Argument,
     ArgumentDraft,
@@ -31,7 +31,7 @@ from panchayat.contracts.arguments import (
 )
 from panchayat.contracts.council import Blackboard, SpeakerAssignment
 
-from .briefing import compile_briefing
+from .briefing import compile_briefing, evidence_for_briefing
 from .citations import CitationRegistry
 from .runtime import read_bb, runtime
 from .steering import Superseded
@@ -50,23 +50,38 @@ async def speak(ctx: Context, node_input: dict[str, Any]) -> dict[str, Any]:
     seat = next(s for s in bb.seats if s.persona_id == a.persona_id)
     persona = rt.registry.get(a.persona_id)
     language = bb.frame.language if bb.frame else "en"
-    briefing = compile_briefing(bb, seat, a)
+    use_pool = rt.settings.shared_evidence_pool and (bool(bb.evidence_pool) or not has_search_capacity(rt.settings))
+    briefing = compile_briefing(bb, seat, a, include_pool=use_pool)
 
     await rt.emitter.emit("agent.state", agent_id=a.persona_id, state="thinking", round=a.round)
     result: dict[str, Any] = {"assignment": a.model_dump(), "status": "ok"}
     try:
         async with rt.steering.turn_scope():
             async with asyncio.timeout(rt.settings.turn_timeout_s):
-                turn = await grounded_structured(
-                    ctx,
-                    name=f"{a.persona_id}_r{a.round}",
-                    system=persona_header(persona, language),
-                    briefing=briefing,
-                    schema=ArgumentDraft,
-                    research_model=resolve_model(persona.model_tier, rt.settings),
-                    formalize_model=resolve_model("structured", rt.settings),
-                    grounded=persona.grounded,
-                )
+                if use_pool:
+                    pool_slice = evidence_for_briefing(bb)
+                    turn = await pooled_structured(
+                        ctx,
+                        name=f"{a.persona_id}_r{a.round}",
+                        system=persona_header(persona, language),
+                        briefing=briefing,
+                        pool_evidence=pool_slice,
+                        schema=ArgumentDraft,
+                        model=resolve_model("structured", rt.settings),
+                    )
+                    if persona.grounded:
+                        rt.telemetry.record_saved_call(1)
+                else:
+                    turn = await grounded_structured(
+                        ctx,
+                        name=f"{a.persona_id}_r{a.round}",
+                        system=persona_header(persona, language),
+                        briefing=briefing,
+                        schema=ArgumentDraft,
+                        research_model=resolve_model(persona.model_tier, rt.settings),
+                        formalize_model=resolve_model("structured", rt.settings),
+                        grounded=persona.grounded,
+                    )
         result |= {
             "draft": turn.draft.model_dump(),
             "evidence": [e.model_dump() for e in turn.evidence],

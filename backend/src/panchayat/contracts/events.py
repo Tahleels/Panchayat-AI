@@ -22,6 +22,7 @@ EventType = Literal[
     "consensus.updated",
     "interjection.received",
     "moderator.question",
+    "resilience.updated",
     "report.completed",
     "error",
 ]

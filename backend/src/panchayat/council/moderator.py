@@ -17,7 +17,13 @@ from typing import Any
 
 from google.adk.agents.context import Context
 
-from panchayat.agents.models import resolve_model
+from panchayat.agents.ledger import get_ledger
+from panchayat.agents.models import (
+    has_search_capacity,
+    is_overloaded,
+    is_quota_error,
+    resolve_model,
+)
 from panchayat.agents.prompts import (
     FRAME_TASK,
     MODERATOR_QUESTION_TASK,
@@ -26,6 +32,7 @@ from panchayat.agents.prompts import (
 )
 from panchayat.agents.registry import PROCESS_SEATS, PersonaSpec
 from panchayat.agents.turns import grounded_text, structured_only
+from panchayat.contracts.arguments import Evidence
 from panchayat.contracts.council import (
     Blackboard,
     CouncilPlanDraft,
@@ -41,6 +48,7 @@ from panchayat.memory.embeddings import cosine
 
 from .citations import CitationRegistry, evidence_block
 from .consensus import consensus, current_stances, stance_delta
+from .retrieval import retrieve_fallback_evidence
 from .runtime import BB_KEY, read_bb, runtime, write_bb
 from .turn_policy import STAGNATION_NOVELTY, round_novelty, select_speakers, unused_evidence
 
@@ -98,20 +106,72 @@ async def warm_start_node(ctx: Context) -> dict[str, Any]:
     bb = read_bb(ctx)
     await rt.emitter.emit("session.status", status="running", phase="warm_start")
 
-    background, evidence = await grounded_text(
-        ctx, name="warm_start_research", system=WARM_START_RESEARCH + "\nAgent id: researcher",
-        task=f"QUESTION: {bb.question}", model=resolve_model("reasoning", rt.settings),
-    )
+    ledger = get_ledger(rt.settings.effective_cache_db_path())
+    background = ""
+    evidence: list[Evidence] = []
+
+    cached = None
+    if not rt.settings.fake_llm and not ctx.state.get("force_fresh"):
+        cached = ledger.get_evidence(bb.question)
+
+    if cached is not None:
+        background, raw_ev, src = cached
+        evidence = [Evidence.model_validate(e) for e in raw_ev]
+        rt.telemetry.record_cache_hit(1)
+        rt.telemetry.record_saved_call(1)
+        rt.telemetry.record_source(src or "cache")
+    else:
+        if has_search_capacity(rt.settings):
+            try:
+                background, evidence = await grounded_text(
+                    ctx,
+                    name="warm_start_research",
+                    system=WARM_START_RESEARCH + "\nAgent id: researcher",
+                    task=f"QUESTION: {bb.question}",
+                    model=resolve_model("reasoning", rt.settings),
+                )
+                if evidence:
+                    rt.telemetry.record_source("fake" if rt.settings.fake_llm else "gemini_search")
+            except Exception as exc:
+                if not (is_quota_error(exc) or is_overloaded(exc)):
+                    raise
+                log.warning("warm_start grounded search failed (%s); falling back to keyless retrieval", exc)
+
+        if not evidence and not rt.settings.fake_llm:
+            fb_evidence, fb_sources = await retrieve_fallback_evidence(bb.question)
+            if fb_evidence:
+                evidence = fb_evidence
+                for s_name in fb_sources:
+                    rt.telemetry.record_source(s_name)
+                if not background:
+                    background = "\n".join(
+                        f"- {e.title}: {e.snippet or ''}".strip() for e in evidence
+                    )
+
+        if not rt.settings.fake_llm and evidence:
+            src_label = ",".join(rt.telemetry.retrieval_sources) or "web"
+            ledger.put_evidence(
+                bb.question,
+                background,
+                [e.model_dump(mode="json") for e in evidence],
+                src_label,
+                ttl_s=rt.settings.evidence_cache_ttl_s,
+            )
+
     CitationRegistry(bb.evidence_pool).register(evidence)
     bb.background = background
 
     draft = await structured_only(
-        ctx, name="frame_question", system=FRAME_TASK + "\nAgent id: moderator",
+        ctx,
+        name="frame_question",
+        system=FRAME_TASK + "\nAgent id: moderator",
         task=f"QUESTION: {bb.question}\n<background>\n{background[:3000]}\n</background>",
-        schema=QuestionFrameDraft, model=resolve_model("structured", rt.settings),
+        schema=QuestionFrameDraft,
+        model=resolve_model("structured", rt.settings),
     )
     bb.frame = QuestionFrame(question=bb.question, **draft.model_dump())
     write_bb(ctx, bb)
+    await rt.emitter.emit("resilience.updated", **rt.telemetry.to_payload())
     return {"frame": bb.frame.model_dump(), "evidence": len(evidence)}
 
 
@@ -190,6 +250,23 @@ async def plan_council_node(ctx: Context) -> list[dict[str, Any]]:
     shortlist_ids = mmr(qv, {p.id: vectors[p.id] for p in routable}, ROUTER_CANDIDATES)
     candidates = [rt.registry.get(pid) for pid in shortlist_ids]
 
+    # Budget planner (R4): adapt seats and rounds to remaining search capacity.
+    search_ok = has_search_capacity(rt.settings)
+    if rt.settings.fake_llm:
+        rt.telemetry.tier = "offline"
+        max_spec, max_rounds_cap = rt.settings.max_specialists, rt.settings.max_rounds
+    elif not search_ok:
+        rt.telemetry.tier = "fallback"
+        max_spec = min(rt.settings.max_specialists, 3)
+        max_rounds_cap = min(rt.settings.max_rounds, 1)
+    elif rt.settings.shared_evidence_pool:
+        rt.telemetry.tier = "standard"
+        max_spec, max_rounds_cap = rt.settings.max_specialists, rt.settings.max_rounds
+    else:
+        rt.telemetry.tier = "full"
+        max_spec, max_rounds_cap = rt.settings.max_specialists, rt.settings.max_rounds
+    rt.effective_max_rounds = max_rounds_cap
+
     cand_text = "\n".join(f"- {p.id}: {p.display_name} — {p.summary} [dims: {', '.join(p.dimensions)}]"
                           for p in candidates)
     plan = await structured_only(
@@ -197,15 +274,16 @@ async def plan_council_node(ctx: Context) -> list[dict[str, Any]]:
         + "\nAgent id: moderator",
         task=(f"PROPOSITION: {frame.proposition}\nDIMENSIONS: {', '.join(frame.dimensions)}\n"
               f"SUB-QUESTIONS: {' | '.join(frame.sub_questions)}\n"
-              f"Seat at most {rt.settings.max_specialists} specialists.\nCANDIDATES:\n{cand_text}"),
+              f"Seat at most {max_spec} specialists.\nCANDIDATES:\n{cand_text}"),
         schema=CouncilPlanDraft, model=resolve_model("structured", rt.settings),
     )
     bb.seats = enforce_council(plan, frame, candidates, rt.registry,
-                               max_specialists=rt.settings.max_specialists,
+                               max_specialists=max_spec,
                                max_guests=rt.settings.max_guest_experts)
     write_bb(ctx, bb)
     await rt.emitter.emit("council.assembled", seats=[s.model_dump() for s in bb.seats],
-                          rationale=plan.rationale, frame=frame.model_dump())
+                          rationale=plan.rationale, frame=frame.model_dump(),
+                          resilience=rt.telemetry.to_payload())
 
     opening = [
         SpeakerAssignment(persona_id=s.persona_id, round=0, kind="opening",
@@ -264,7 +342,8 @@ async def moderate_node(ctx: Context, node_input: Any) -> Any:
     # --- 3. decide: another round, or synthesize?
     next_round = finished_round + 1
     over_budget = rt.elapsed_s > rt.wall_clock_s
-    hard_cap = s.max_rounds + (1 if bb.user_constraints else 0)  # one extra round to honour the user
+    base_rounds = rt.effective_max_rounds if rt.effective_max_rounds is not None else s.max_rounds
+    hard_cap = base_rounds + (1 if bb.user_constraints else 0)  # one extra round to honour the user
     converged = delta is not None and delta < s.convergence_epsilon and finished_round >= 1 and not new_ij
     done = over_budget or next_round > hard_cap or converged
 
@@ -282,6 +361,7 @@ async def moderate_node(ctx: Context, node_input: Any) -> Any:
     await rt.emitter.emit("consensus.updated", round=finished_round, consensus=summary.consensus,
                           per_dimension={d: {"mean": round(m, 3), "agreement": round(a, 3)}
                                          for d, (m, a) in _per_dim.items()})
+    await rt.emitter.emit("resilience.updated", **rt.telemetry.to_payload())
 
     if done:
         bb.round = finished_round

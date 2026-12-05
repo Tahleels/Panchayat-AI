@@ -11,6 +11,7 @@ import type {
   Evidence,
   Interjection,
   QuestionFrame,
+  ResilienceTelemetry,
   RoundSummary,
   Seat,
   TradeOffReport,
@@ -53,6 +54,7 @@ export interface CouncilState {
   replayedFrom: string | null;
   recalled: { findings: { text: string; similarity: number }[]; precedent: { question: string; similarity: number } | null } | null;
   memory: { committed: boolean; reason: string; ops: string[] } | null;
+  resilience: ResilienceTelemetry | null;
   errors: string[];
   currentRound: number;
 }
@@ -79,6 +81,7 @@ export const initialState = (sid: string | null = null): CouncilState => ({
   replayedFrom: null,
   recalled: null,
   memory: null,
+  resilience: null,
   errors: [],
   currentRound: 0,
 });
@@ -108,6 +111,7 @@ export function applyEvent(s: CouncilState, e: CouncilEvent): CouncilState {
       next.frame = p.frame ?? s.frame;
       next.phase = "debating";
       next.agentStates = Object.fromEntries((p.seats as Seat[]).map((x) => [x.persona_id, "idle" as AgentState]));
+      if (p.resilience) next.resilience = p.resilience as ResilienceTelemetry;
       break;
     case "plan.revised":
       next.seats = [...s.seats, ...(p.added as Seat[])];
@@ -160,6 +164,9 @@ export function applyEvent(s: CouncilState, e: CouncilEvent): CouncilState {
       next.timeline = [...s.timeline, { kind: "question", id, seq: e.seq }];
       break;
     }
+    case "resilience.updated":
+      next.resilience = p as ResilienceTelemetry;
+      break;
     case "report.completed":
       next.report = p.report as TradeOffReport;
       // A replayed precedent has no rounds; take the final consensus from the report itself.

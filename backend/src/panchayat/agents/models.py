@@ -19,6 +19,7 @@ serve it (a search request needs a Gemini member; search + schema in one call ne
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import os
 import re
@@ -37,8 +38,16 @@ from pydantic import Field
 
 from panchayat.config import Settings
 
+from .ledger import ResilienceLedger, current_telemetry, get_ledger, reset_ledgers
+
 log = logging.getLogger(__name__)
 Tier = Literal["reasoning", "fast", "structured"]
+_FAILOVER_FAST: contextvars.ContextVar[bool] = contextvars.ContextVar("panchayat_failover_fast", default=False)
+_LAST_MODEL: contextvars.ContextVar[str | None] = contextvars.ContextVar("panchayat_last_model", default=None)
+
+
+def last_used_model(default: str) -> str:
+    return _LAST_MODEL.get() or default
 
 
 # ---------------------------------------------------------------- pacing + quota memory
@@ -75,17 +84,27 @@ def limiter_for(model: str, rpm: int) -> RateLimiter:
 
 
 class QuotaBoard:
-    """Process-wide memory of which models are rate-limited, and until when."""
+    """Process-wide memory (optionally backed by SQLite ledger) of rate-limited models."""
 
     def __init__(self) -> None:
         self._until: dict[str, float] = {}
         self._strikes: dict[str, int] = {}
+        self._ledger: ResilienceLedger | None = None
+
+    def bind_ledger(self, ledger: ResilienceLedger | None) -> None:
+        self._ledger = ledger
+        if ledger is not None:
+            now = time.monotonic()
+            for model, rem in ledger.active_blocks().items():
+                self._until[model] = max(self._until.get(model, 0.0), now + rem)
 
     def available(self, model: str) -> bool:
         return time.monotonic() >= self._until.get(model, 0.0)
 
-    def block(self, model: str, seconds: float) -> None:
+    def block(self, model: str, seconds: float, *, daily: bool = False, reason: str = "") -> None:
         self._until[model] = time.monotonic() + seconds
+        if self._ledger is not None:
+            self._ledger.record_block(model, seconds, daily=daily, reason=reason)
 
     def strike(self, model: str) -> int:
         self._strikes[model] = self._strikes.get(model, 0) + 1
@@ -97,6 +116,7 @@ class QuotaBoard:
     def reset(self) -> None:
         self._until.clear()
         self._strikes.clear()
+        reset_ledgers()
 
 
 quota_board = QuotaBoard()
@@ -109,8 +129,14 @@ class QuotaInfo:
     def __init__(self, exc: BaseException) -> None:
         payload: Any = getattr(exc, "details", None) or {}
         text = f"{exc} {payload}"
-        self.daily = bool(re.search(r"PerDay|per day|daily|free-models-per-day", text, re.IGNORECASE))
-        m = re.search(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s", text)
+        self.daily = bool(
+            re.search(r"PerDay|per day|daily|free-models-per-day|limit:\s*0\b", text, re.IGNORECASE)
+        )
+        m = re.search(
+            r"(?:retryDelay['\"]?\s*[:=]\s*['\"]?|retry\s+in\s+)(\d+(?:\.\d+)?)s",
+            text,
+            re.IGNORECASE,
+        )
         self.retry_after = float(m.group(1)) if m else None
 
 
@@ -158,28 +184,50 @@ class MergeUnavailable(RuntimeError):
     """No member that can do search + schema in one call is available right now (not a permanent refusal)."""
 
 
-async def paced_attempts(name: str, rpm: int, call: Any) -> AsyncGenerator[LlmResponse, None]:
+async def paced_attempts(
+    name: str,
+    rpm: int,
+    call: Any,
+    *,
+    failover_fast: bool | None = None,
+    grounded: bool = False,
+) -> AsyncGenerator[LlmResponse, None]:
     """Run ``call()`` for one model under its RPM limiter; wait out per-minute 429s, park daily ones.
 
-    Re-raises the quota error once the model should be skipped, so a :class:`ChainLlm` can fail over.
+    When ``failover_fast`` is True (i.e. ``ChainLlm`` has another eligible model ready), a 429
+    immediately parks the model and re-raises so failover happens in milliseconds instead of sleeping
+    past ``TURN_TIMEOUT_S``.
     """
+    fast = _FAILOVER_FAST.get() if failover_fast is None else failover_fast
+    telemetry = current_telemetry()
+    ledger = quota_board._ledger
     for attempt in range(3):
         await limiter_for(name, rpm).acquire()
+        if ledger is not None:
+            ledger.record_request(name)
         try:
             async for response in call():
                 yield response
             quota_board.clear(name)
+            _LAST_MODEL.set(name)
+            if telemetry is not None:
+                telemetry.record_model_call(name, grounded=grounded)
             return
         except Exception as exc:
             if not is_quota_error(exc):
                 raise
             info = QuotaInfo(exc)
             strikes = quota_board.strike(name)
+            if fast:
+                block_s = 3600.0 if info.daily else min(info.retry_after or 60.0, 300.0)
+                quota_board.block(name, block_s, daily=info.daily, reason=str(exc))
+                log.warning("model %s rate-limited (daily=%s); failing over immediately", name, info.daily)
+                raise
             # Only a server-provided retryDelay marks a per-minute limit worth waiting out twice;
             # an unexplained 429 gets one short retry, then the chain moves to the next model.
             give_up = info.daily or strikes >= 3 or attempt == 2 or (info.retry_after is None and attempt >= 1)
             if give_up:
-                quota_board.block(name, 3600.0 if info.daily else 300.0)
+                quota_board.block(name, 3600.0 if info.daily else 300.0, daily=info.daily, reason=str(exc))
                 log.warning("model %s rate-limited (daily=%s); skipping it for now", name, info.daily)
                 raise
             wait = min(info.retry_after or 15.0, 65.0)
@@ -203,6 +251,7 @@ class PacedGemini(Gemini):
 
     rpm: int = 10
     merge_mode: str = "auto"  # auto | on | off
+    simulate_429: bool = False
 
     @property
     def capabilities(self) -> Any:
@@ -223,7 +272,31 @@ class PacedGemini(Gemini):
     ) -> AsyncGenerator[LlmResponse, None]:
         request = llm_request if llm_request.model == self.model else llm_request.model_copy(update={"model": self.model})
         parent = super().generate_content_async
-        async for response in paced_attempts(self.model, self.rpm, lambda: parent(request, stream=stream)):
+
+        async def _call() -> AsyncGenerator[LlmResponse, None]:
+            if self.simulate_429 and self.model.startswith("gemini"):
+                raise genai_errors.ClientError(
+                    429,
+                    {
+                        "error": {
+                            "code": 429,
+                            "status": "RESOURCE_EXHAUSTED",
+                            "message": f"Simulated 429 on {self.model} (GenerateRequestsPerDayPerProjectPerModel-FreeTier)",
+                            "details": [
+                                {
+                                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                                    "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}],
+                                }
+                            ],
+                        }
+                    },
+                )
+            async for resp in parent(request, stream=stream):
+                yield resp
+
+        async for response in paced_attempts(
+            self.model, self.rpm, _call, grounded=_wants_search(request)
+        ):
             yield response
 
 
@@ -239,7 +312,9 @@ def _paced_litellm_cls() -> type[BaseLlm]:
             self, llm_request: LlmRequest, stream: bool = False
         ) -> AsyncGenerator[LlmResponse, None]:
             parent = super().generate_content_async
-            async for response in paced_attempts(self.model, self.rpm, lambda: parent(llm_request, stream=stream)):
+            async for response in paced_attempts(
+                self.model, self.rpm, lambda: parent(llm_request, stream=stream), grounded=False
+            ):
                 yield response
 
     return PacedLiteLlm
@@ -305,20 +380,39 @@ class ChainLlm(BaseLlm):
 
         last: BaseException | None = None
         merged_request = search and schema
+        telemetry = current_telemetry()
         for i, (member, request) in enumerate(plan):
             if search and not _wants_search(request) and i > 0:
                 log.warning("no grounded model available; %s answers without Google Search", member_label(member))
+            has_next = i < len(plan) - 1
+            tok = _FAILOVER_FAST.set(has_next)
             try:
                 async for response in member.generate_content_async(request, stream=stream):
                     yield response
                 return
             except Exception as exc:
-                if is_overloaded(exc) and not is_quota_error(exc):
-                    quota_board.block(member.model, 60.0)
+                reason = ""
+                if is_quota_error(exc):
+                    reason = "429 rate-limited"
+                elif is_overloaded(exc):
+                    quota_board.block(member.model, 60.0, reason="503 overloaded")
                     log.warning("model %s is overloaded; trying the next model", member_label(member))
-                elif not is_quota_error(exc):
+                    reason = "503 overloaded"
+                elif has_next and not (merged_request and is_merge_rejection(exc)) and getattr(
+                    exc, "code", None
+                ) in (400, 404):
+                    quota_board.block(member.model, 3600.0, reason=f"{getattr(exc, 'code', '')} unavailable")
+                    log.warning("model %s unavailable (%s); trying the next model", member_label(member), exc)
+                    reason = f"{getattr(exc, 'code', 'error')} unavailable"
+                else:
                     raise
+                if telemetry is not None and has_next:
+                    telemetry.record_failover(
+                        member_label(member), member_label(plan[i + 1][0]), reason
+                    )
                 last = exc
+            finally:
+                _FAILOVER_FAST.reset(tok)
         if last is not None:
             if merged_request:  # every merge-capable model is out: let the turn fall back to two phases
                 raise MergeUnavailable("merge-capable models are rate-limited") from last
@@ -339,6 +433,7 @@ def build_member(name: str, settings: Settings) -> BaseLlm:
         model=name,
         rpm=rpm,
         merge_mode=settings.merge_grounded_turns,
+        simulate_429=settings.simulate_gemini_429,
         # 429 is handled by paced_attempts / ChainLlm; the SDK only retries transient 5xx.
         retry_options=types.HttpRetryOptions(
             attempts=settings.model_retry_attempts,
@@ -354,6 +449,7 @@ def resolve_model(tier: Tier, settings: Settings) -> str | BaseLlm:
         from .fake_llm import FakeLlm
 
         return FakeLlm()
+    quota_board.bind_ledger(get_ledger(settings.effective_cache_db_path()))
     primary = {
         "reasoning": settings.model_reasoning,
         "fast": settings.model_fast,
@@ -390,3 +486,14 @@ def supports_grounding(model: str | BaseLlm) -> bool:
 
 def can_merge(model: Any) -> bool:
     return isinstance(model, ChainLlm | PacedGemini) and model.merged
+
+
+def has_search_capacity(settings: Settings) -> bool:
+    """True when at least one Gemini search-capable model is configured and not currently blocked."""
+    if settings.fake_llm:
+        return True
+    if settings.simulate_gemini_429:
+        return False
+    quota_board.bind_ledger(get_ledger(settings.effective_cache_db_path()))
+    candidates = [settings.model_reasoning, settings.model_fast, *settings.model_fallbacks]
+    return any(m.startswith("gemini") and quota_board.available(m) for m in candidates)

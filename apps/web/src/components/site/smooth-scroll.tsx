@@ -3,7 +3,7 @@
 import Lenis from "lenis";
 import { cancelFrame, frame } from "motion/react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 
 import "lenis/dist/lenis.css";
 
@@ -20,9 +20,20 @@ const easeOutExpo = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
  * - Inner scroll areas (debate thread, report) scroll natively via allowNestedScroll.
  * - Reduced-motion users get native scrolling.
  */
-export function SmoothScroll({ children }: { children: ReactNode }) {
-  const lenis = useRef<Lenis | null>(null);
+/** The live instance, shared with the route-change reset below. */
+const lenis: { current: Lenis | null } = { current: null };
+
+/** A new page starts at the top, instantly: a glide there would look broken. Reads the URL, so it lives
+ *  in its own Suspense boundary and never makes the rest of the layout dynamic. */
+function ResetOnNavigate() {
   const pathname = usePathname();
+  useEffect(() => {
+    lenis.current?.scrollTo(0, { immediate: true, force: true });
+  }, [pathname]);
+  return null;
+}
+
+export function SmoothScroll({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -98,10 +109,12 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // A new page starts at the top, instantly: a glide there would look broken.
-  useEffect(() => {
-    lenis.current?.scrollTo(0, { immediate: true, force: true });
-  }, [pathname]);
-
-  return children;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ResetOnNavigate />
+      </Suspense>
+      {children}
+    </>
+  );
 }

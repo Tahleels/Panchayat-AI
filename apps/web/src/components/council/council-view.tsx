@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CircleAlert, Database } from "lucide-react";
+import { ArrowLeft, CircleAlert, Database, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 
@@ -85,6 +85,63 @@ function Roster({ focusedId, onFocus }: { focusedId: string | null; onFocus: (id
           </button>
         );
       })}
+    </div>
+  );
+}
+
+const TIER_LABEL: Record<string, string> = {
+  standard: "Shared Pool",
+  full: "Full Search",
+  lean: "Lean Budget",
+  fallback: "Keyless Fallback",
+  offline: "Offline Demo",
+};
+
+function ResilienceCard() {
+  const r = useCouncil((s) => s.resilience);
+  if (!r) return null;
+  const models = Object.entries(r.models_used);
+  return (
+    <div className="rounded-xl bg-foreground/[0.04] p-3 text-[12px] ring-1 ring-foreground/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.03em] uppercase text-teal">
+          <ShieldCheck className="size-3.5" />
+          {TIER_LABEL[r.tier] ?? r.tier}
+        </span>
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+          {r.search_calls} search · {r.saved_calls} saved
+          {r.cache_hits > 0 ? ` · ${r.cache_hits} cached` : ""}
+        </span>
+      </div>
+      {(models.length > 0 || r.retrieval_sources.length > 0) && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {models.map(([name, count]) => (
+            <span
+              key={name}
+              className="rounded-md bg-foreground/[0.05] px-2 py-0.5 font-mono text-[11px] text-foreground/80 ring-1 ring-foreground/10"
+            >
+              {name.replace("openrouter/", "")} ×{count}
+            </span>
+          ))}
+          {r.retrieval_sources.map((src) => (
+            <span
+              key={src}
+              className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[11px] text-primary ring-1 ring-primary/20"
+            >
+              {src.replace("_", " ")}
+            </span>
+          ))}
+        </div>
+      )}
+      {r.failovers.length > 0 && (
+        <ul className="mt-2 space-y-1 border-t border-foreground/[0.06] pt-2 font-mono text-[11px] text-amber-300/90">
+          {r.failovers.slice(-3).map((f, i) => (
+            <li key={`${f.from}-${f.to}-${i}`}>
+              failover: {f.from} → {f.to.replace("litellm:openrouter/", "")} ({f.reason})
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -194,6 +251,7 @@ function Council({ sid }: { sid: string }) {
             <div className="scrollbar-thin max-h-[42vh] space-y-5 overflow-y-auto border-t border-foreground/[0.06] p-4 md:p-5">
               <Roster focusedId={focusedId} onFocus={focus} />
               <RoundsLog />
+              <ResilienceCard />
               {recalled && (recalled.findings.length > 0 || recalled.precedent) && (
                 <div className="rounded-xl bg-violet/[0.08] p-3 text-[12px] ring-1 ring-violet/25">
                   <p className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.03em] uppercase text-violet">

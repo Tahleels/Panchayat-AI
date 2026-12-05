@@ -82,19 +82,26 @@ class LongTermMemory:
     async def recall(self, question: str, uid: str) -> RecallResult:
         # Precedents: question ↔ question (symmetric) for near-duplicate detection.
         # Findings: query → document (asymmetric retrieval).
-        [sv] = await self._embed.embed([question], "SEMANTIC_SIMILARITY")
-        [qv] = await self._embed.embed([question], "RETRIEVAL_QUERY")
+        no_precedents = await self._store.is_empty(PRECEDENTS)
+        no_memories = await self._store.is_empty(MEMORIES)
+        if no_precedents and no_memories:
+            return RecallResult()
+
         result = RecallResult()
+        sv = None if no_precedents else (await self._embed.embed([question], "SEMANTIC_SIMILARITY"))[0]
+        qv = None if no_memories else (await self._embed.embed([question], "RETRIEVAL_QUERY"))[0]
         for filters in _scopes(uid):
-            for doc, sim in await self._store.nearest(
-                PRECEDENTS, sv, limit=1, filters=filters, min_similarity=0.75
-            ):
-                if sim > result.precedent_similarity:
-                    result.precedent, result.precedent_similarity = doc, sim
-            hits = await self._store.nearest(
-                MEMORIES, qv, limit=self._s.memory_recall_limit, filters=filters, min_similarity=0.55
-            )
-            result.findings.extend(d | {"similarity": s} for d, s in hits)
+            if sv is not None:
+                for doc, sim in await self._store.nearest(
+                    PRECEDENTS, sv, limit=1, filters=filters, min_similarity=0.75
+                ):
+                    if sim > result.precedent_similarity:
+                        result.precedent, result.precedent_similarity = doc, sim
+            if qv is not None:
+                hits = await self._store.nearest(
+                    MEMORIES, qv, limit=self._s.memory_recall_limit, filters=filters, min_similarity=0.55
+                )
+                result.findings.extend(d | {"similarity": s} for d, s in hits)
         result.findings.sort(key=lambda d: d["similarity"], reverse=True)
         result.findings = result.findings[: self._s.memory_recall_limit]
         return result

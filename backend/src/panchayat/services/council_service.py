@@ -11,6 +11,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
+from panchayat.agents.ledger import reset_telemetry, set_telemetry
 from panchayat.agents.registry import default_registry
 from panchayat.config import Settings
 from panchayat.contracts.council import Interjection
@@ -108,6 +109,7 @@ class CouncilService:
         session = await self.sessions.get_session(app_name=APP_NAME, user_id=rt.uid, session_id=sid)
         assert session is not None
         msg = types.Content(role="user", parts=[types.Part(text=session.state["question"])])
+        tok = set_telemetry(rt.telemetry)
         try:
             async for _event in self.runner.run_async(user_id=rt.uid, session_id=sid, new_message=msg):
                 pass  # domain events are emitted by the nodes; ADK events stay internal
@@ -118,6 +120,7 @@ class CouncilService:
             await rt.emitter.emit("error", scope="session", message=describe_failure(exc), kind=failure_kind(exc))
             await rt.emitter.emit("session.status", status="failed")
         finally:
+            reset_telemetry(tok)
             rt_mod.unregister(sid)
 
     def interject(self, interjection: Interjection) -> int:

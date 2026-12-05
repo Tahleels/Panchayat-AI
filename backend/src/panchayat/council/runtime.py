@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from google.adk.agents.context import Context
 
+from panchayat.agents.ledger import SessionTelemetry
 from panchayat.agents.registry import PersonaRegistry
 from panchayat.config import Settings
 from panchayat.contracts.council import Blackboard
@@ -39,6 +40,8 @@ class SessionRuntime:
     wall_clock_s: float = 600.0
     persona_vectors: dict[str, list[float]] = field(default_factory=dict)
     scheduled_turns: int = 0
+    effective_max_rounds: int | None = None
+    telemetry: SessionTelemetry = field(default_factory=SessionTelemetry)
     report: Any = None
 
     @property

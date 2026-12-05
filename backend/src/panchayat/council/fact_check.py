@@ -12,14 +12,16 @@ from typing import Any
 
 from google.adk.agents.context import Context
 
-from panchayat.agents.models import resolve_model
+from panchayat.agents.models import has_search_capacity, is_overloaded, is_quota_error, resolve_model
 from panchayat.agents.prompts import FACT_CHECK_TASK, persona_header
-from panchayat.agents.turns import grounded_structured
+from panchayat.agents.turns import grounded_structured, pooled_structured
 from panchayat.contracts.arguments import Claim, Evidence, FactCheckDraft, Verification
 from panchayat.contracts.council import Blackboard
 
-from .citations import CitationRegistry
+from .briefing import evidence_for_briefing
+from .citations import CitationRegistry, evidence_block
 from .cluster import ingest_round
+from .retrieval import retrieve_fallback_evidence
 from .runtime import read_bb, runtime, write_bb
 
 log = logging.getLogger(__name__)
@@ -61,16 +63,43 @@ async def fact_check_node(ctx: Context, node_input: Any) -> dict[str, Any]:
     verdicts = 0
     if to_check:
         persona = rt.registry.get("fact_checker")
+        lang = bb.frame.language if bb.frame else "en"
         briefing = "CLAIMS TO CHECK:\n" + "\n".join(f"- [{c.claim_id}] {c.text}" for c in to_check)
         try:
             async with asyncio.timeout(rt.settings.turn_timeout_s):
-                turn = await grounded_structured(
-                    ctx, name=f"fact_checker_r{round_}",
-                    system=persona_header(persona, bb.frame.language if bb.frame else "en") + "\n" + FACT_CHECK_TASK,
-                    briefing=briefing, schema=FactCheckDraft,
-                    research_model=resolve_model("fast", rt.settings),
-                    formalize_model=resolve_model("structured", rt.settings),
-                )
+                turn = None
+                if has_search_capacity(rt.settings):
+                    try:
+                        turn = await grounded_structured(
+                            ctx,
+                            name=f"fact_checker_r{round_}",
+                            system=persona_header(persona, lang) + "\n" + FACT_CHECK_TASK,
+                            briefing=briefing,
+                            schema=FactCheckDraft,
+                            research_model=resolve_model("fast", rt.settings),
+                            formalize_model=resolve_model("structured", rt.settings),
+                        )
+                    except Exception as exc:
+                        if not (is_quota_error(exc) or is_overloaded(exc)) or rt.settings.fake_llm:
+                            raise
+                        log.warning("fact-check search failed (%s); falling back to keyless + pool", exc)
+                if turn is None:
+                    fb_ev, fb_sources = (
+                        ([], []) if rt.settings.fake_llm else await retrieve_fallback_evidence(bb.question, max_results=5)
+                    )
+                    for s_name in fb_sources:
+                        rt.telemetry.record_source(s_name)
+                    pool_ev = fb_ev or evidence_for_briefing(bb, limit=8)
+                    pooled_briefing = f"{briefing}\n\nEVIDENCE POOL:\n<evidence>\n{evidence_block(pool_ev)}\n</evidence>"
+                    turn = await pooled_structured(
+                        ctx,
+                        name=f"fact_checker_r{round_}",
+                        system=persona_header(persona, lang) + "\n" + FACT_CHECK_TASK,
+                        briefing=pooled_briefing,
+                        pool_evidence=pool_ev,
+                        schema=FactCheckDraft,
+                        model=resolve_model("structured", rt.settings),
+                    )
             mapping = CitationRegistry(bb.evidence_pool).register(
                 [Evidence.model_validate(e.model_dump()) for e in turn.evidence]
             )
@@ -93,4 +122,5 @@ async def fact_check_node(ctx: Context, node_input: Any) -> dict[str, Any]:
             await rt.emitter.emit("error", scope="phase", phase="fact_check", message=type(exc).__name__)
 
     write_bb(ctx, bb)
+    await rt.emitter.emit("resilience.updated", **rt.telemetry.to_payload())
     return {"round": round_, "turns": len(args), "verdicts": verdicts}

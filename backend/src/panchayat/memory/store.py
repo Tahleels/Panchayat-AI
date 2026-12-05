@@ -17,6 +17,7 @@ Hit = tuple[dict[str, Any], float]  # (document, cosine similarity in [-1, 1])
 class VectorStore(Protocol):
     async def upsert(self, collection: str, doc_id: str, doc: dict[str, Any], embedding: list[float]) -> None: ...
     async def get(self, collection: str, doc_id: str) -> dict[str, Any] | None: ...
+    async def is_empty(self, collection: str) -> bool: ...
     async def nearest(
         self, collection: str, vector: list[float], *, limit: int, filters: dict[str, Any], min_similarity: float
     ) -> list[Hit]: ...
@@ -41,6 +42,9 @@ class InMemoryVectorStore:
     async def get(self, collection: str, doc_id: str) -> dict[str, Any] | None:
         item = self._data.get(collection, {}).get(doc_id)
         return item[0] if item else None
+
+    async def is_empty(self, collection: str) -> bool:
+        return not self._data.get(collection)
 
     async def nearest(
         self, collection: str, vector: list[float], *, limit: int, filters: dict[str, Any], min_similarity: float
@@ -70,6 +74,9 @@ class FirestoreVectorStore:
         data = snap.to_dict()
         data.pop("embedding", None)
         return data
+
+    async def is_empty(self, collection: str) -> bool:
+        return False
 
     async def nearest(
         self, collection: str, vector: list[float], *, limit: int, filters: dict[str, Any], min_similarity: float

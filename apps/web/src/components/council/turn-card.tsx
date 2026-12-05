@@ -116,6 +116,7 @@ export function TurnCard({ turn, seat, depth = 0 }: { turn: Argument; seat?: Sea
             <span className="font-mono text-[11px] tracking-[0.03em] uppercase text-muted-foreground">
               {turn.kind === "opening" ? "Opening" : `Round ${turn.round}`}
               {turn.latency_ms ? ` · ${(turn.latency_ms / 1000).toFixed(1)}s` : ""}
+              {turn.model ? ` · ${turn.model.replace("openrouter/", "")}` : ""}
             </span>
           </div>
           {turn.counter_targets.length > 0 && (

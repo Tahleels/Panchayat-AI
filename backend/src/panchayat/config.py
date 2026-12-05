@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     # auto: one grounded+structured call per turn on Gemini 3+ (half the calls); on | off to force.
     merge_grounded_turns: Literal["auto", "on", "off"] = "auto"
 
+    # --- Quota resilience & shared evidence pool ---
+    shared_evidence_pool: bool = True  # retrieve once into shared pool, reason across Gemma/OpenRouter
+    cache_db_path: str = str(Path(__file__).resolve().parents[2] / ".panchayat_cache.db")
+    evidence_cache_ttl_s: int = 86400
+    simulate_gemini_429: bool = False  # hackathon demo toggle: force Gemini 429 to show live failover
+
     # Offline mode: deterministic fake LLM + hash embeddings (tests, UI work without quota).
     fake_llm: bool = False
 
@@ -65,6 +71,11 @@ class Settings(BaseSettings):
 
     # --- Voice ---
     voice_language_hints: list[str] = Field(default_factory=lambda: ["en-IN", "hi-IN", "mr-IN"])
+
+    def effective_cache_db_path(self) -> str:
+        if self.env == "test":
+            return ":memory:"
+        return self.cache_db_path or ":memory:"
 
 
 @lru_cache

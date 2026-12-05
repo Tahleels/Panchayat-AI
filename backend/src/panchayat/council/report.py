@@ -92,6 +92,7 @@ async def report_node(ctx: Context, node_input: Any) -> dict[str, Any]:
     bb.status = "completed"
     write_bb(ctx, bb)
     rt.report = report
+    await rt.emitter.emit("resilience.updated", **rt.telemetry.to_payload())
     await rt.emitter.emit("report.completed", report=report.model_dump(mode="json"))
     return {"confidence": report.confidence.overall}
 

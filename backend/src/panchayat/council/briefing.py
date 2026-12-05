@@ -4,10 +4,13 @@ tokens roughly constant as the debate grows."""
 
 from __future__ import annotations
 
-from panchayat.contracts.arguments import Claim
+from panchayat.contracts.arguments import Claim, Evidence
 from panchayat.contracts.council import Blackboard, Seat, SpeakerAssignment
 
+from .citations import evidence_block
+
 MAX_CLAIMS_IN_BRIEFING = 12
+MAX_POOL_EVIDENCE = 16
 BACKGROUND_CHARS = 1800
 
 
@@ -27,7 +30,14 @@ def claims_on_table(bb: Blackboard, a: SpeakerAssignment) -> list[Claim]:
     return (focus + others)[:MAX_CLAIMS_IN_BRIEFING]
 
 
-def compile_briefing(bb: Blackboard, seat: Seat, a: SpeakerAssignment) -> str:
+def evidence_for_briefing(bb: Blackboard, limit: int = MAX_POOL_EVIDENCE) -> list[Evidence]:
+    """Slice of the shared Evidence Pool shown to specialists in pooled-reasoning mode."""
+    if not bb.evidence_pool:
+        return []
+    return bb.evidence_pool[-limit:]
+
+
+def compile_briefing(bb: Blackboard, seat: Seat, a: SpeakerAssignment, *, include_pool: bool = True) -> str:
     f = bb.frame
     assert f is not None
     lines = [
@@ -50,6 +60,9 @@ def compile_briefing(bb: Blackboard, seat: Seat, a: SpeakerAssignment) -> str:
     if bb.rounds:
         r = bb.rounds[-1]
         lines.append(f"STATE OF DEBATE: consensus {r.consensus:.2f}. {r.moderator_note}".strip())
+    if include_pool and bb.evidence_pool:
+        pool = evidence_for_briefing(bb)
+        lines.append(f"EVIDENCE POOL (cite these [n] numbers in evidence_refs):\n<evidence>\n{evidence_block(pool)}\n</evidence>")
     table = claims_on_table(bb, a)
     if table:
         lines.append("CLAIMS ON THE TABLE (reference these IDs in counter_targets):")

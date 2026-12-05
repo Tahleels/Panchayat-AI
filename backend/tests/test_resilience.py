@@ -368,3 +368,98 @@ def test_llm_schemas_are_valid_for_gemini_developer_api(schema_name):
     mod, cls = schema_name.split(".")
     schema = getattr(importlib.import_module(f"panchayat.contracts.{mod}"), cls)
     _transformers.t_schema(genai.Client(api_key="offline")._api_client, schema)  # raises if unsupported
+
+
+def test_quota_info_parses_retry_in_and_limit_zero():
+    msg = errors.ClientError(429, {"error": {"code": 429, "message": "Quota limit: 0. Please retry in 32.5s"}})
+    info = QuotaInfo(msg)
+    assert info.daily and info.retry_after == 32.5
+
+
+def test_sqlite_ledger_persists_blocks_embeddings_and_evidence(tmp_path):
+    from panchayat.agents.ledger import ResilienceLedger, SessionTelemetry
+
+    db = tmp_path / "cache.db"
+    ledger = ResilienceLedger(db)
+    ledger.record_request("gemini-3.6-flash")
+    ledger.record_block("gemini-3.6-flash", 120.0, daily=True, reason="429")
+    ledger.put_embedding("gemini-embedding-001", "SEMANTIC_SIMILARITY", "pune 4-day", [0.1, 0.9])
+    ledger.put_evidence(
+        "What if Pune introduced a 4-day workweek?",
+        "Summary text",
+        [{"ref": 1, "url": "https://en.wikipedia.org/wiki/Four-day_workweek", "title": "Four-day workweek"}],
+        "wikipedia",
+        ttl_s=3600,
+    )
+    ledger.close()
+
+    reopened = ResilienceLedger(db)
+    assert reopened.is_daily_exhausted("gemini-3.6-flash")
+    assert "gemini-3.6-flash" in reopened.active_blocks()
+    assert reopened.get_embedding("gemini-embedding-001", "SEMANTIC_SIMILARITY", "pune 4-day") == [0.1, 0.9]
+    ev = reopened.get_evidence("  what if pune introduced a 4-day workweek? ")
+    assert ev is not None and ev[2] == "wikipedia" and ev[1][0]["title"] == "Four-day workweek"
+    reopened.close()
+
+    tel = SessionTelemetry(tier="standard")
+    tel.record_model_call("gemma-4-31b-it", grounded=False)
+    tel.record_saved_call(3)
+    tel.record_failover("gemini-3.6-flash", "gemma-4-31b-it", "429 rate-limited")
+    payload = tel.to_payload()
+    assert payload["saved_calls"] == 3 and payload["json_calls"] == 1 and len(payload["failovers"]) == 1
+
+
+def test_validate_draft_tolerates_markdown_fenced_json():
+    from panchayat.agents.turns import _validate_draft
+
+    fenced = f"Here is the JSON:\n```json\n{json.dumps(DRAFT)}\n```"
+    parsed = _validate_draft(fenced, ArgumentDraft)
+    assert parsed.headline == DRAFT["headline"]
+
+
+def test_compile_briefing_includes_shared_evidence_pool():
+    from panchayat.contracts.arguments import Evidence
+    from panchayat.contracts.council import Blackboard, QuestionFrame, Seat, SpeakerAssignment
+    from panchayat.council.briefing import compile_briefing
+
+    bb = Blackboard(
+        session_id="s1",
+        question="What if Pune introduced a 4-day workweek?",
+        frame=QuestionFrame(
+            question="What if Pune introduced a 4-day workweek?",
+            proposition="A 4-day workweek in Pune is net positive.",
+            language="en",
+            dimensions=["economic", "social", "feasibility"],
+            sub_questions=["Productivity?", "Small firm costs?"],
+        ),
+        evidence_pool=[Evidence(ref=1, url="https://example.org/1", title="Pilot study", snippet="Productivity held.")],
+    )
+    seat = Seat(persona_id="macro_economist", display_name="Macro-Economist", mandate="Output", cluster="economic")
+    assign = SpeakerAssignment(persona_id="macro_economist", round=0, kind="opening", directive="Opening")
+    text = compile_briefing(bb, seat, assign, include_pool=True)
+    assert "EVIDENCE POOL" in text and "[1] Pilot study" in text
+
+
+async def test_chain_fails_over_without_sleeping_when_fallback_available(monkeypatch):
+    calls: list[str] = []
+    slept: list[float] = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        calls.append(llm_request.model)
+        if llm_request.model == "gemini-a":
+            raise _429(daily=False, retry="45s")
+        yield _ok("fallback-ok")
+
+    async def fake_sleep(s: float) -> None:
+        slept.append(s)
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    chain = ChainLlm(
+        model="gemini-a",
+        members=[PacedGemini(model="gemini-a", rpm=100), PacedGemini(model="gemma-b", rpm=100)],
+    )
+    out = [r async for r in chain.generate_content_async(LlmRequest(model="gemini-a"))]
+    assert calls == ["gemini-a", "gemma-b"]
+    assert slept == []  # failed over immediately without sleeping 45s
+    assert out[0].content.parts[0].text == "fallback-ok"

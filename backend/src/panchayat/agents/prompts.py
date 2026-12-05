@@ -56,6 +56,19 @@ def merged_task(briefing: str, schema_hint: str) -> str:
     )
 
 
+def pooled_task(briefing: str, schema_hint: str) -> str:
+    """Single-call specialist turn over the shared Evidence Pool (runs on Gemma/OpenRouter/Gemini)."""
+    return (
+        f"TASK: Analyze the briefing and shared <evidence> dossier below, then answer in the {schema_hint} JSON "
+        "schema.\nRules:\n"
+        "- Cite evidence ONLY by its [n] number in <evidence> via evidence_refs (e.g. [1, 3]). Never write URLs.\n"
+        "- A factual or causal claim without supporting evidence in <evidence> must carry confidence <= 0.5.\n"
+        "- counter_targets may only reference claim IDs listed in CLAIMS ON THE TABLE.\n"
+        "- stance must contain every dimension listed in DIMENSIONS.\n\n"
+        f"{briefing}"
+    )
+
+
 WARM_START_RESEARCH = (
     "You are the Researcher preparing a neutral background briefing for a council debate. "
     "Use Google Search to collect the most relevant facts, data, precedents and current context for the "

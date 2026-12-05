@@ -149,6 +149,24 @@ export interface TradeOffReport {
   rounds: number;
 }
 
+export interface ResilienceFailover {
+  from: string;
+  to: string;
+  reason: string;
+}
+
+export interface ResilienceTelemetry {
+  tier: string;
+  search_calls: number;
+  saved_calls: number;
+  json_calls: number;
+  embed_calls: number;
+  cache_hits: number;
+  models_used: Record<string, number>;
+  retrieval_sources: string[];
+  failovers: ResilienceFailover[];
+}
+
 export const EVENT_TYPES = [
   "session.status",
   "memory.recalled",
@@ -162,6 +180,7 @@ export const EVENT_TYPES = [
   "consensus.updated",
   "interjection.received",
   "moderator.question",
+  "resilience.updated",
   "report.completed",
   "error",
 ] as const;

@@ -10,7 +10,9 @@ into one call. When a model reports True, ``single_call`` can collapse them.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,16 +22,18 @@ from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.context import Context
 from google.adk.models.llm_response import LlmResponse
 from google.adk.tools import google_search
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from panchayat.contracts.arguments import Evidence
 from panchayat.council.citations import bind_by_supports, evidence_block, extract_evidence
 
 from .models import (
+    _LAST_MODEL,
     MergeUnavailable,
     _chain,
     can_merge,
     is_merge_rejection,
+    last_used_model,
     mark_merge_unsupported,
     model_label,
     supports_grounding,
@@ -50,6 +54,25 @@ class TurnResult[T: BaseModel]:
 
 def _safe_name(s: str) -> str:
     return "".join(c if c.isalnum() or c == "_" else "_" for c in s)[:60]
+
+
+def _validate_draft[T: BaseModel](raw: Any, schema: type[T]) -> T:
+    """Validate structured ADK output, tolerating markdown fences or surrounding prose from fallback models."""
+    if isinstance(raw, schema):
+        return raw
+    if isinstance(raw, str):
+        text = raw.strip()
+        fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
+        if fence:
+            text = fence.group(1).strip()
+        try:
+            return schema.model_validate_json(text)
+        except ValidationError:
+            start, end = text.find("{"), text.rfind("}")
+            if start != -1 and end > start:
+                return schema.model_validate(json.loads(text[start : end + 1]))
+            raise
+    return schema.model_validate(raw)
 
 
 async def _merged_turn[T: BaseModel](
@@ -78,8 +101,13 @@ async def _merged_turn[T: BaseModel](
         include_contents="none",
         after_model_callback=capture,
     )
-    raw = await ctx.run_node(agent, node_input=merged_task(briefing, schema.__name__))
-    draft = schema.model_validate(raw)
+    tok = _LAST_MODEL.set(None)
+    try:
+        raw = await ctx.run_node(agent, node_input=merged_task(briefing, schema.__name__))
+        draft = _validate_draft(raw, schema)
+        used = last_used_model(model_label(model))
+    finally:
+        _LAST_MODEL.reset(tok)
     evidence: list[Evidence] = []
     queries: list[str] = []
     for gm in captured:
@@ -90,7 +118,7 @@ async def _merged_turn[T: BaseModel](
         draft=draft,
         evidence=evidence,
         research_text="",
-        model=model_label(model),
+        model=used,
         latency_ms=int((time.perf_counter() - started) * 1000),
         grounding_queries=queries,
     )
@@ -155,14 +183,19 @@ async def grounded_structured[T: BaseModel](
         include_contents="none",
     )
     task = formalize_task(briefing, research_text, evidence_block(evidence), schema.__name__)
-    raw = await ctx.run_node(formalizer, node_input=task)
-    draft = schema.model_validate(raw)
+    tok = _LAST_MODEL.set(None)
+    try:
+        raw = await ctx.run_node(formalizer, node_input=task)
+        draft = _validate_draft(raw, schema)
+        used = last_used_model(model_label(research_model))
+    finally:
+        _LAST_MODEL.reset(tok)
 
     return TurnResult(
         draft=draft,
         evidence=evidence,
         research_text=research_text,
-        model=model_label(research_model),
+        model=used,
         latency_ms=int((time.perf_counter() - started) * 1000),
         grounding_queries=queries,
     )
@@ -198,7 +231,7 @@ async def grounded_text(
 async def structured_only[T: BaseModel](
     ctx: Context, *, name: str, system: str, task: str, schema: type[T], model: Any
 ) -> T:
-    """A single structured call with no tools (planning, framing, reporting)."""
+    """A single structured call with no tools (planning, framing, reporting, pooled turns)."""
     agent = LlmAgent(
         name=_safe_name(name),
         model=model,
@@ -206,4 +239,56 @@ async def structured_only[T: BaseModel](
         output_schema=schema,
         include_contents="none",
     )
-    return schema.model_validate(await ctx.run_node(agent, node_input=task))
+    raw = await ctx.run_node(agent, node_input=task)
+    try:
+        return _validate_draft(raw, schema)
+    except (ValidationError, json.JSONDecodeError, ValueError) as exc:
+        log.warning("structured_only %s validation failed (%s); retrying once", name, exc)
+        retry_agent = LlmAgent(
+            name=_safe_name(f"{name}_retry"),
+            model=model,
+            instruction=lambda _ctx: system,
+            output_schema=schema,
+            include_contents="none",
+        )
+        correction = (
+            f"{task}\n\nIMPORTANT: Your previous response failed JSON schema validation ({exc}). "
+            f"Return strictly valid JSON matching {schema.__name__} with no extra text."
+        )
+        return _validate_draft(await ctx.run_node(retry_agent, node_input=correction), schema)
+
+
+async def pooled_structured[T: BaseModel](
+    ctx: Context,
+    *,
+    name: str,
+    system: str,
+    briefing: str,
+    pool_evidence: list[Evidence],
+    schema: type[T],
+    model: Any,
+) -> TurnResult[T]:
+    """Single-call turn over the shared Evidence Pool (runs on Gemma / OpenRouter / Gemini fallback)."""
+    from .prompts import pooled_task
+
+    started = time.perf_counter()
+    tok = _LAST_MODEL.set(None)
+    try:
+        draft = await structured_only(
+            ctx,
+            name=f"{name}_pooled",
+            system=system,
+            task=pooled_task(briefing, schema.__name__),
+            schema=schema,
+            model=model,
+        )
+        used = last_used_model(model_label(model))
+    finally:
+        _LAST_MODEL.reset(tok)
+    return TurnResult(
+        draft=draft,
+        evidence=pool_evidence,
+        research_text="",
+        model=used,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+    )
