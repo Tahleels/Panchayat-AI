@@ -3,7 +3,7 @@
 import Lenis from "lenis";
 import { cancelFrame, frame } from "motion/react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import "lenis/dist/lenis.css";
 
@@ -22,7 +22,6 @@ const easeOutExpo = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
  */
 export function SmoothScroll({ children }: { children: ReactNode }) {
   const lenis = useRef<Lenis | null>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -98,10 +97,23 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // A new page starts at the top, instantly: a glide there would look broken.
+  return (
+    <>
+      {children}
+      {/* The pathname is only known at request time, so it sits in its own Suspense boundary:
+          the page itself still prerenders. */}
+      <Suspense fallback={null}>
+        <ScrollToTopOnNavigate lenis={lenis} />
+      </Suspense>
+    </>
+  );
+}
+
+/** A new page starts at the top, instantly: a glide there would look broken. */
+function ScrollToTopOnNavigate({ lenis }: { lenis: RefObject<Lenis | null> }) {
+  const pathname = usePathname();
   useEffect(() => {
     lenis.current?.scrollTo(0, { immediate: true, force: true });
-  }, [pathname]);
-
-  return children;
+  }, [pathname, lenis]);
+  return null;
 }
