@@ -10,6 +10,7 @@
 
 <p>
   <a href="https://panchayat-ai-nine.vercel.app"><img src="https://img.shields.io/badge/Live%20demo-Open%20the%20council-7f39ff?style=for-the-badge" alt="Live demo" /></a>
+  <a href="docs/assets/panchayat-demo.mp4"><img src="https://img.shields.io/badge/Watch%20the%20demo-70%20sec-e042ff?style=for-the-badge" alt="Watch the demo" /></a>
   <a href="#how-a-council-runs"><img src="https://img.shields.io/badge/How%20it%20works-Read-1d1d1d?style=for-the-badge" alt="How it works" /></a>
 </p>
 
@@ -32,6 +33,14 @@ You ask something like *“What if Pune introduced a 4-day workweek for IT compa
 
 <div align="center">
 <img src="docs/assets/council.webp" alt="A council in session: 3D arena of specialists on the left, the intelligence report with a confidence score and trade-off radar on the right" width="100%" />
+</div>
+
+## See it in action
+
+<div align="center">
+  <a href="docs/assets/panchayat-demo.mp4"><img src="docs/assets/demo.gif" alt="A live council debating a 4-day workweek for Pune" width="85%" /></a>
+  <br />
+  <sub><a href="docs/assets/panchayat-demo.mp4"><b>Watch the full demo (70 sec)</b></a>: the council convenes, debates live, fact-checks itself and lands a trade-off report.</sub>
 </div>
 
 ## What makes it different
