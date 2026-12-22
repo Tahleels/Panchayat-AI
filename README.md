@@ -9,7 +9,7 @@
 **Ask a “what if”. A council of AI specialists researches it, argues it out and fact-checks each other live, then hands you the trade-offs.**
 
 <p>
-  <a href="https://panchayat-council.vercel.app"><img src="https://img.shields.io/badge/Live%20demo-Open%20the%20council-7f39ff?style=for-the-badge" alt="Live demo" /></a>
+  <a href="https://panchayat-ai-nine.vercel.app"><img src="https://img.shields.io/badge/Live%20demo-Open%20the%20council-7f39ff?style=for-the-badge" alt="Live demo" /></a>
   <a href="#how-a-council-runs"><img src="https://img.shields.io/badge/How%20it%20works-Read-1d1d1d?style=for-the-badge" alt="How it works" /></a>
 </p>
 
