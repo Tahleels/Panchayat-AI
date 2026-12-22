@@ -1,6 +1,7 @@
 <div align="center">
 
-<img src="docs/assets/hero.webp" alt="Panchayat AI landing page: 'Twenty minds. One question.'" width="100%" />
+<a href="https://youtu.be/ek39eDWSCRw"><img src="docs/assets/video.jpg" alt="Watch the Panchayat AI demo on YouTube" width="100%" /></a>
+<sub><a href="https://youtu.be/ek39eDWSCRw"><b>▶ Watch the 70-second demo on YouTube</b></a></sub>
 
 # Panchayat AI
 
@@ -10,7 +11,7 @@
 
 <p>
   <a href="https://panchayat-ai-nine.vercel.app"><img src="https://img.shields.io/badge/Live%20demo-Open%20the%20council-7f39ff?style=for-the-badge" alt="Live demo" /></a>
-  <a href="docs/assets/panchayat-demo.mp4"><img src="https://img.shields.io/badge/Watch%20the%20demo-70%20sec-e042ff?style=for-the-badge" alt="Watch the demo" /></a>
+  <a href="https://youtu.be/ek39eDWSCRw"><img src="https://img.shields.io/badge/Watch%20the%20demo-70%20sec-e042ff?style=for-the-badge" alt="Watch the demo" /></a>
   <a href="#how-a-council-runs"><img src="https://img.shields.io/badge/How%20it%20works-Read-1d1d1d?style=for-the-badge" alt="How it works" /></a>
 </p>
 
@@ -20,6 +21,7 @@
 ![Next.js](https://img.shields.io/badge/Next.js-16-1d1d1d?style=flat-square&logo=nextdotjs&logoColor=white)
 ![React Three Fiber](https://img.shields.io/badge/R3F-3D_arena-fa8100?style=flat-square&logo=threedotjs&logoColor=white)
 ![License](https://img.shields.io/badge/License-Apache_2.0-00b2ff?style=flat-square)
+
 
 </div>
 
@@ -38,9 +40,9 @@ You ask something like *“What if Pune introduced a 4-day workweek for IT compa
 ## See it in action
 
 <div align="center">
-  <a href="docs/assets/panchayat-demo.mp4"><img src="docs/assets/demo.gif" alt="A live council debating a 4-day workweek for Pune" width="85%" /></a>
+  <a href="https://youtu.be/ek39eDWSCRw"><img src="docs/assets/demo.gif" alt="A live council debating a 4-day workweek for Pune" width="85%" /></a>
   <br />
-  <sub><a href="docs/assets/panchayat-demo.mp4"><b>Watch the full demo (70 sec)</b></a>: the council convenes, debates live, fact-checks itself and lands a trade-off report.</sub>
+  <sub><a href="https://youtu.be/ek39eDWSCRw"><b>Watch the full demo (70 sec)</b></a>: the council convenes, debates live, fact-checks itself and lands a trade-off report.</sub>
 </div>
 
 ## What makes it different
